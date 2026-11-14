@@ -1,37 +1,40 @@
-import React, { useState, useRef } from "react";
+import React, { useRef, useState } from "react";
 import {
   View,
-  TextInput,
-  Button,
-  StyleSheet,
   Text,
-  TouchableOpacity,
+  Pressable,
+  ScrollView,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
+  StyleSheet,
 } from "react-native";
-import { useDispatch } from "react-redux";
-import { useForm, Controller } from "react-hook-form";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useNavigation } from "@react-navigation/native";
-import { addBlock } from "../store/scheduleSlice.js";
-import {
-  blockSchema,
-  blockVacio,
-  TIPOS_BLOQUE,
-  DIAS_SEMANA,
-} from "../schemas/blockSchema.js";
 import FormField from "../components/FormField.js";
-import { colors, spacing, typography, radius, palette } from "../theme";
-import { useSesion } from "../context/SesionContext.js";
+import { Button } from "../components/atoms/Button.js";
+import { Card } from "../components/molecules/Card.js";
+import { AlertModal } from "../components/organisms/AlertModal.js";
 import { loginSchema, loginVacio } from "../schemas/loginSchema.js";
+import { useSesion } from "../context/SesionContext.js";
+import { colors, palette, spacing, radius } from "../theme";
+
+// Aviso que muestra el modal si el inicio de sesión falla
+const AVISO_ERROR = {
+  tone: "danger",
+  title: "No pudimos iniciar sesión",
+  message: "Revisa tus datos e inténtalo de nuevo.",
+};
 
 export default function LoginScreen() {
+  const insets = useSafeAreaInsets();
   const { iniciarSesion } = useSesion();
-
   const passwordRef = useRef(null);
 
   const [mostrarPassword, setMostrarPassword] = useState(false);
+
+  const [avisoVisible, setAvisoVisible] = useState(false);
 
   const {
     control,
@@ -47,23 +50,35 @@ export default function LoginScreen() {
 
   const onSubmit = async (datos) => {
     try {
+      // Simula la llamada al servidor (la autenticación real llega en la S12)
       await new Promise((resolve) => setTimeout(resolve, 600));
-
-      if (iniciarSesion) {
-        await iniciarSesion({
-          correo: datos.correo,
-          nombre: datos.correo.split("@")[0],
-        });
-      }
       reset();
+      iniciarSesion({
+        correo: datos.correo,
+        nombre: datos.correo.split("@")[0],
+      });
     } catch (error) {
-      Alert.alert("Error de autenticación", "No se pudo iniciar sesión");
+      setAvisoVisible(true);
     }
   };
 
-  const onError = (errores) => {
-    console.log("❌ Errores en Login:", errores);
-  };
+  // Botón del ojo: cambia el ícono según si la contraseña está visible
+  const botonOjo = (
+    <Pressable
+      onPress={() => setMostrarPassword((prev) => !prev)}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel={
+        mostrarPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+      }
+    >
+      <Ionicons
+        name={mostrarPassword ? "eye-off-outline" : "eye-outline"}
+        size={20}
+        color={colors.textSecondary}
+      />
+    </Pressable>
+  );
 
   return (
     <KeyboardAvoidingView
@@ -71,65 +86,122 @@ export default function LoginScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: insets.top + spacing.lg,
+            paddingBottom: insets.bottom + spacing.lg,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Text style={styles.titulo}>Bienvenido a Stuhbit</Text>
-          <Text style={styles.subtitulo}>
-            Inicia sesión para gestionar tus horarios de estudio
-          </Text>
-        </View>
+        <View style={styles.content}>
+          {/* Marca */}
+          <View style={styles.header}>
+            <View style={styles.brandRow}>
+              <View style={styles.logo}>
+                <Ionicons name="book" size={26} color={palette.white} />
+              </View>
+              <Text style={styles.brandName}>Stuhbit</Text>
+            </View>
 
-        <View style={styles.formulario}>
-          <FormField
-            control={control}
-            name="correo"
-            label="Correo electrónico"
-            placeholder="usuario@urp.edu.pe"
-            placeholderTextColor="rgba(148, 163, 184, 0.45)"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="next"
-            onSubmitEditing={() => passwordRef.current?.focus()}
-          />
+            <View style={styles.pill}>
+              <Ionicons
+                name="calendar-outline"
+                size={12}
+                color={colors.primary}
+              />
+              <Text style={styles.pillText}>Tu gestor inteligente de horarios</Text>
+            </View>
 
-          <View style={styles.passwordWrapper}>
+            <Text style={styles.titulo}>Bienvenido de nuevo</Text>
+            <Text style={styles.subtitulo}>
+              Inicia sesión para sincronizar tus materias, rachas de estudio y
+              hábitos diarios.
+            </Text>
+          </View>
+
+          {/* Formulario */}
+          <Card variant="elevated" style={styles.card}>
+            <FormField
+              control={control}
+              name="correo"
+              label="Correo electrónico"
+              placeholder="usuario@urp.edu.pe"
+              placeholderTextColor={colors.textPlaceholder}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+            />
+
             <FormField
               ref={passwordRef}
               control={control}
               name="password"
               label="Contraseña"
               placeholder="••••••••"
-              placeholderTextColor="rgba(148, 163, 184, 0.45)"
+              placeholderTextColor={colors.textPlaceholder}
               secureTextEntry={!mostrarPassword}
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="send"
-              onSubmitEditing={handleSubmit(onSubmit, onError)}
+              onSubmitEditing={handleSubmit(onSubmit)}
+              rightElement={botonOjo}
             />
-            <TouchableOpacity
-              style={styles.toggleBtn}
-              onPress={() => setMostrarPassword((prev) => !prev)}
-            >
-              <Text style={styles.toggleTexto}>
-                {mostrarPassword ? "Ocultar" : "Ver"}
-              </Text>
-            </TouchableOpacity>
-          </View>
 
-          <TouchableOpacity
-            style={[styles.boton, isSubmitting && styles.botonDisabled]}
-            onPress={handleSubmit(onSubmit, onError)}
-            disabled={isSubmitting}
-          >
-            <Text style={styles.botonTexto}>
-              {isSubmitting ? "Iniciando..." : "Iniciar Sesión"}
-            </Text>
-          </TouchableOpacity>
+            {/* Sin función por ahora: la recuperación de cuenta no se implementa */}
+            <Text style={styles.olvidoText}>¿Olvidaste tu contraseña?</Text>
+
+            <Button
+              title="Iniciar sesión"
+              variant="primary"
+              size="md"
+              icon={
+                <Ionicons name="arrow-forward" size={18} color={palette.white} />
+              }
+              iconPosition="right"
+              onPress={handleSubmit(onSubmit)}
+              disabled={isSubmitting}
+              loading={isSubmitting}
+            />
+
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>O CONTINÚA CON</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            {/* Solo diseño: el acceso con Google no se implementa en esta versión */}
+            <Button
+              title="Continuar con Google"
+              variant="outline"
+              size="md"
+              icon={
+                <Ionicons
+                  name="logo-google"
+                  size={18}
+                  color={colors.textPlaceholder}
+                />
+              }
+              disabled
+              onPress={() => {}}
+            />
+          </Card>
+
+          <Text style={styles.footer}>Stuhbit para estudiantes</Text>
         </View>
       </ScrollView>
+
+      <AlertModal
+        visible={avisoVisible}
+        onClose={() => setAvisoVisible(false)}
+        tone={AVISO_ERROR.tone}
+        title={AVISO_ERROR.title}
+        message={AVISO_ERROR.message}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -142,55 +214,96 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
-    padding: spacing.lg,
+    paddingHorizontal: spacing.lg,
+  },
+  content: {
+    width: "100%",
+    maxWidth: 440,
+    alignSelf: "center",
+    gap: spacing.md,
   },
   header: {
-    marginBottom: spacing.xl,
     alignItems: "center",
+    gap: spacing.sm,
+  },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  logo: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.lg ?? 14,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandName: {
+    fontSize: 26,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+    color: colors.primary,
+  },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: palette.primary[50],
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: 9999,
+  },
+  pillText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.primary,
   },
   titulo: {
-    ...typography.h2,
-    fontSize: 24,
-    fontWeight: "700",
-    color: colors.textPrimary,
-    marginBottom: 6,
+    fontSize: 26,
+    fontWeight: "800",
+    color: colors.text,
+    textAlign: "center",
+    marginTop: spacing.xs,
   },
   subtitulo: {
-    ...typography.caption,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.textSecondary,
     textAlign: "center",
   },
-  formulario: {
+  card: {
+    padding: spacing.md,
     gap: spacing.sm,
   },
-  passwordWrapper: {
-    position: "relative",
-  },
-  toggleBtn: {
-    position: "absolute",
-    right: 12,
-    top: 36,
-    padding: 6,
-    zIndex: 2,
-  },
-  toggleTexto: {
-    fontSize: 12,
+  olvidoText: {
+    alignSelf: "flex-end",
+    marginTop: spacing.sm,
+    marginBottom: spacing.md,
+    fontSize: 13,
     fontWeight: "600",
-    color: colors.primary,
+    color: colors.textSecondary,
   },
-  boton: {
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    borderRadius: radius.md || 8,
+  dividerRow: {
+    flexDirection: "row",
     alignItems: "center",
-    marginTop: 8,
+    gap: spacing.sm,
+    marginVertical: spacing.xs,
   },
-  botonDisabled: {
-    opacity: 0.6,
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.divider,
   },
-  botonTexto: {
-    color: "#FFFFFF",
-    fontWeight: "bold",
-    fontSize: 16,
+  dividerText: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    color: colors.textSecondary,
+  },
+  footer: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    textAlign: "center",
   },
 });
