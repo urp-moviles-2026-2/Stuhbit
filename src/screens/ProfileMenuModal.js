@@ -10,7 +10,6 @@ export default function ProfileMenuModal() {
         { label: "👤 Ver Detalles de Perfil", to: "Perfil" },
         { label: " Contacto y Feedback", to: "Contacto" },
         { label: "⚙️ Configuración y Ajustes", to: "Settings" },
-        { label: "Cancelar / Volver" },
       ]}
     />
   );
