@@ -6,6 +6,11 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "androidStatusBar": {
+      "barStyle": "dark-content",
+      "backgroundColor": "#FFFFFF",
+      "translucent": true
+    },
     "ios": {
       "supportsTablet": true
     },
@@ -21,7 +26,18 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/",
+          "project": "stuhbit",
+          "organization": "ricardo-palma-university"
+        }
+      ],
+      "@sentry/react-native",
+      "expo-asset",
+      "expo-web-browser"
     ]
   }
 }

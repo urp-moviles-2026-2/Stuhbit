@@ -1,5 +1,4 @@
 import { createSlice, nanoid } from "@reduxjs/toolkit";
-import { title } from "node:process";
 
 // 3 datos iniciales requeridos (reemplazan los datos fijos del LAB-03)
 const initialState = {

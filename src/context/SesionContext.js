@@ -13,6 +13,7 @@ export function SesionProvider({ children }) {
 
   const cerrarSesion = () => {
     setUsuario(null);
+    setEstaLogueado(false); // Cambia el estado a false para que RootStack renderice LoginScreen
   };
 
   // 3. Uso de useMemo para optimizar el valor (Requerimiento 5 del LAB-04)
@@ -23,7 +24,7 @@ export function SesionProvider({ children }) {
       iniciarSesion,
       cerrarSesion,
     }),
-    [usuario]
+    [usuario],
   );
 
   return (

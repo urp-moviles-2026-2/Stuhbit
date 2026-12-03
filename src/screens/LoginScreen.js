@@ -1,309 +1,358 @@
-import React, { useRef, useState } from "react";
+// src/screens/LoginScreen.js
+import React, { useState } from "react";
 import {
   View,
   Text,
-  Pressable,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
   StyleSheet,
+  ScrollView,
+  TextInput,
+  Pressable,
+  Alert,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import FormField from "../components/FormField.js";
-import { Button } from "../components/atoms/Button.js";
-import { Card } from "../components/molecules/Card.js";
-import { AlertModal } from "../components/organisms/AlertModal.js";
-import { loginSchema, loginVacio } from "../schemas/loginSchema.js";
-import { useSesion } from "../context/SesionContext.js";
-import { colors, palette, spacing, radius } from "../theme";
+import { StatusBar } from "expo-status-bar";
+import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
 
-// Aviso que muestra el modal si el inicio de sesión falla
-const AVISO_ERROR = {
-  tone: "danger",
-  title: "No pudimos iniciar sesión",
-  message: "Revisa tus datos e inténtalo de nuevo.",
-};
+import { colors, palette, radius, spacing, fontSize } from "../theme";
+import { useSesion } from "../context/SesionContext";
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
   const { iniciarSesion } = useSesion();
-  const passwordRef = useRef(null);
 
-  const [mostrarPassword, setMostrarPassword] = useState(false);
+  const [correo, setCorreo] = useState("francisco.requena@urp.edu.pe");
+  const [password, setPassword] = useState("••••••••••••");
+  const [showPassword, setShowPassword] = useState(false);
+  const [cargando, setCargando] = useState(false);
 
-  const [avisoVisible, setAvisoVisible] = useState(false);
-
-  const {
-    control,
-    handleSubmit,
-    reset,
-    formState: { isSubmitting },
-  } = useForm({
-    resolver: zodResolver(loginSchema),
-    defaultValues: loginVacio,
-    mode: "onBlur",
-    reValidateMode: "onChange",
-  });
-
-  const onSubmit = async (datos) => {
-    try {
-      // Simula la llamada al servidor (la autenticación real llega en la S12)
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      reset();
-      iniciarSesion({
-        correo: datos.correo,
-        nombre: datos.correo.split("@")[0],
-      });
-    } catch (error) {
-      setAvisoVisible(true);
+  const handleLogin = async () => {
+    if (!correo.trim() || !password.trim()) {
+      Alert.alert(
+        "Campos requeridos",
+        "Por favor ingresa tu correo y contraseña.",
+      );
+      return;
     }
+
+    setCargando(true);
+    // Simulación de autenticación
+    setTimeout(() => {
+      setCargando(false);
+      if (iniciarSesion) {
+        iniciarSesion({
+          nombre: "Francisco Requena",
+          correo: correo,
+        });
+      }
+    }, 600);
   };
 
-  // Botón del ojo: cambia el ícono según si la contraseña está visible
-  const botonOjo = (
-    <Pressable
-      onPress={() => setMostrarPassword((prev) => !prev)}
-      hitSlop={10}
-      accessibilityRole="button"
-      accessibilityLabel={
-        mostrarPassword ? "Ocultar contraseña" : "Mostrar contraseña"
-      }
-    >
-      <Ionicons
-        name={mostrarPassword ? "eye-off-outline" : "eye-outline"}
-        size={20}
-        color={colors.textSecondary}
-      />
-    </Pressable>
-  );
+  const handleGoogleLogin = () => {
+    Alert.alert("Google OAuth", "Iniciando sesión académica con Google...");
+    handleLogin();
+  };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" translucent backgroundColor="transparent" />
+
       <ScrollView
         contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: insets.top + spacing.lg,
-            paddingBottom: insets.bottom + spacing.lg,
-          },
+          styles.container,
+          { paddingBottom: spacing.xl + insets.bottom },
         ]}
-        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.content}>
-          {/* Marca */}
-          <View style={styles.header}>
-            <View style={styles.brandRow}>
-              <View style={styles.logo}>
-                <Ionicons name="book" size={26} color={palette.white} />
-              </View>
-              <Text style={styles.brandName}>Stuhbit</Text>
-            </View>
-
-            <View style={styles.pill}>
-              <Ionicons
-                name="calendar-outline"
-                size={12}
-                color={colors.primary}
-              />
-              <Text style={styles.pillText}>Tu gestor inteligente de horarios</Text>
-            </View>
-
-            <Text style={styles.titulo}>Bienvenido de nuevo</Text>
-            <Text style={styles.subtitulo}>
-              Inicia sesión para sincronizar tus materias, rachas de estudio y
-              hábitos diarios.
-            </Text>
+        {/* Icono de App & Bienvenida */}
+        <View style={styles.headerSection}>
+          <View style={styles.appIconBox}>
+            <Ionicons name="school" size={32} color="#FFFFFF" />
           </View>
+          <Text style={styles.welcomeTitle}>Bienvenido a Stuhbit</Text>
+          <Text style={styles.welcomeSub}>
+            Planifica tus bloques y enfócate sin distracciones
+          </Text>
+        </View>
 
-          {/* Formulario */}
-          <Card variant="elevated" style={styles.card}>
-            <FormField
-              control={control}
-              name="correo"
-              label="Correo electrónico"
-              placeholder="usuario@urp.edu.pe"
-              placeholderTextColor={colors.textPlaceholder}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="next"
-              onSubmitEditing={() => passwordRef.current?.focus()}
+        {/* Botón Google OAuth */}
+        <Pressable
+          style={({ pressed }) => [
+            styles.googleButton,
+            pressed && styles.pressed,
+          ]}
+          onPress={handleGoogleLogin}
+        >
+          <Ionicons name="logo-google" size={20} color="#EA4335" />
+          <Text style={styles.googleButtonText}>Continuar con Google</Text>
+        </Pressable>
+
+        {/* Divisor Visual */}
+        <View style={styles.dividerRow}>
+          <View style={styles.dividerLine} />
+          <Text style={styles.dividerText}>o ingresa con tu correo</Text>
+          <View style={styles.dividerLine} />
+        </View>
+
+        {/* Campo: Correo Institucional */}
+        <Text style={styles.labelTitle}>Correo institucional</Text>
+        <View style={styles.inputContainer}>
+          <Ionicons
+            name="mail-outline"
+            size={18}
+            color={colors.textSecondary}
+          />
+          <TextInput
+            style={styles.textInput}
+            placeholder="usuario@urp.edu.pe"
+            placeholderTextColor={palette.neutral[400]}
+            value={correo}
+            onChangeText={setCorreo}
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
+        </View>
+
+        {/* Campo: Contraseña con enlace a recuperar */}
+        <View style={styles.passwordLabelRow}>
+          <Text style={styles.labelTitle}>Contraseña</Text>
+          <Pressable
+            onPress={() =>
+              Alert.alert(
+                "Recuperar Clave",
+                "Enlace de recuperación enviado a tu correo.",
+              )
+            }
+          >
+            <Text style={styles.forgotPasswordText}>¿Olvidaste tu clave?</Text>
+          </Pressable>
+        </View>
+        <View style={styles.inputContainer}>
+          <Ionicons
+            name="lock-closed-outline"
+            size={18}
+            color={colors.textSecondary}
+          />
+          <TextInput
+            style={styles.textInput}
+            placeholder="••••••••••••"
+            placeholderTextColor={palette.neutral[400]}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPassword}
+          />
+          <Pressable onPress={() => setShowPassword(!showPassword)}>
+            <Ionicons
+              name={showPassword ? "eye-off-outline" : "eye-outline"}
+              size={18}
+              color={colors.textSecondary}
             />
+          </Pressable>
+        </View>
 
-            <FormField
-              ref={passwordRef}
-              control={control}
-              name="password"
-              label="Contraseña"
-              placeholder="••••••••"
-              placeholderTextColor={colors.textPlaceholder}
-              secureTextEntry={!mostrarPassword}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="send"
-              onSubmitEditing={handleSubmit(onSubmit)}
-              rightElement={botonOjo}
-            />
+        {/* Botón Principal: Iniciar Sesión */}
+        <Pressable
+          style={({ pressed }) => [
+            styles.primaryButton,
+            pressed && styles.pressed,
+            cargando && styles.buttonDisabled,
+          ]}
+          onPress={handleLogin}
+          disabled={cargando}
+        >
+          <Text style={styles.primaryButtonText}>
+            {cargando ? "Iniciando..." : "Iniciar Sesión"}
+          </Text>
+          <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+        </Pressable>
 
-            {/* Sin función por ahora: la recuperación de cuenta no se implementa */}
-            <Text style={styles.olvidoText}>¿Olvidaste tu contraseña?</Text>
+        {/* Tag de Acceso Verificado */}
+        <View style={styles.verifiedCard}>
+          <Ionicons
+            name="shield-checkmark-outline"
+            size={16}
+            color={colors.primary}
+          />
+          <Text style={styles.verifiedText}>
+            Acceso verificado para estudiantes URP · Lima
+          </Text>
+        </View>
 
-            <Button
-              title="Iniciar sesión"
-              variant="primary"
-              size="md"
-              icon={
-                <Ionicons name="arrow-forward" size={18} color={palette.white} />
-              }
-              iconPosition="right"
-              onPress={handleSubmit(onSubmit)}
-              disabled={isSubmitting}
-              loading={isSubmitting}
-            />
-
-            <View style={styles.dividerRow}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>O CONTINÚA CON</Text>
-              <View style={styles.dividerLine} />
-            </View>
-
-            {/* Solo diseño: el acceso con Google no se implementa en esta versión */}
-            <Button
-              title="Continuar con Google"
-              variant="outline"
-              size="md"
-              icon={
-                <Ionicons
-                  name="logo-google"
-                  size={18}
-                  color={colors.textPlaceholder}
-                />
-              }
-              disabled
-              onPress={() => {}}
-            />
-          </Card>
-
-          <Text style={styles.footer}>Stuhbit para estudiantes</Text>
+        {/* Enlace a Registro */}
+        <View style={styles.footerRow}>
+          <Text style={styles.footerText}>¿No tienes cuenta?</Text>
+          <Pressable onPress={() => navigation.navigate("Registro")}>
+            <Text style={styles.linkText}>Regístrate</Text>
+          </Pressable>
         </View>
       </ScrollView>
-
-      <AlertModal
-        visible={avisoVisible}
-        onClose={() => setAvisoVisible(false)}
-        tone={AVISO_ERROR.tone}
-        title={AVISO_ERROR.title}
-        message={AVISO_ERROR.message}
-      />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
   container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: "center",
     paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xl,
+    alignItems: "stretch",
   },
-  content: {
-    width: "100%",
-    maxWidth: 440,
-    alignSelf: "center",
-    gap: spacing.md,
-  },
-  header: {
+  headerSection: {
     alignItems: "center",
-    gap: spacing.sm,
+    marginBottom: 24,
   },
-  brandRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  logo: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.lg ?? 14,
+  appIconBox: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 16,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 8,
   },
-  brandName: {
-    fontSize: 26,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-    color: colors.primary,
-  },
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: palette.primary[50],
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: 9999,
-  },
-  pillText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  titulo: {
-    fontSize: 26,
+  welcomeTitle: {
+    fontSize: fontSize.md,
     fontWeight: "800",
     color: colors.text,
-    textAlign: "center",
-    marginTop: spacing.xs,
+    marginBottom: 6,
   },
-  subtitulo: {
-    fontSize: 14,
-    lineHeight: 20,
+  welcomeSub: {
+    fontSize: fontSize.xs,
     color: colors.textSecondary,
     textAlign: "center",
+    paddingHorizontal: 20,
+    lineHeight: 18,
   },
-  card: {
-    padding: spacing.md,
-    gap: spacing.sm,
+
+  googleButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    backgroundColor: colors.surface,
+    height: 48,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 20,
   },
-  olvidoText: {
-    alignSelf: "flex-end",
-    marginTop: spacing.sm,
-    marginBottom: spacing.md,
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.textSecondary,
+  googleButtonText: {
+    fontSize: fontSize.xs,
+    fontWeight: "700",
+    color: colors.text,
   },
+  pressed: { opacity: 0.85 },
+
   dividerRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
-    marginVertical: spacing.xs,
+    marginBottom: 20,
   },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: colors.divider,
-  },
+  dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
   dividerText: {
+    fontSize: 10,
+    fontWeight: "600",
+    color: colors.textSecondary,
+    marginHorizontal: 10,
+  },
+
+  labelTitle: {
+    fontSize: fontSize.xs,
+    fontWeight: "700",
+    color: colors.text,
+    marginBottom: 8,
+  },
+  passwordLabelRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 14,
+  },
+  forgotPasswordText: {
     fontSize: 11,
     fontWeight: "700",
-    letterSpacing: 0.6,
+    color: colors.primary,
+  },
+
+  inputContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: palette.neutral[50],
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    height: 48,
+    gap: 10,
+    marginBottom: 6,
+  },
+  textInput: {
+    flex: 1,
+    fontSize: fontSize.xs,
+    color: colors.text,
+  },
+
+  primaryButton: {
+    height: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: colors.primary,
+    borderRadius: 9999,
+    marginTop: 20,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  buttonDisabled: { opacity: 0.6 },
+  primaryButtonText: {
+    fontSize: fontSize.xs,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
+
+  verifiedCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: palette.neutral[50],
+    padding: 14,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginTop: 20,
+  },
+  verifiedText: {
+    flex: 1,
+    fontSize: 11,
+    color: colors.textSecondary,
+    fontWeight: "600",
+  },
+
+  footerRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 32,
+  },
+  footerText: {
+    fontSize: fontSize.xs,
     color: colors.textSecondary,
   },
-  footer: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    textAlign: "center",
+  linkText: {
+    fontSize: fontSize.xs,
+    fontWeight: "700",
+    color: colors.primary,
   },
 });

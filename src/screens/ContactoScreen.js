@@ -1,4 +1,4 @@
-/// src/screens/ContactoScreen.js
+// src/screens/ContactoScreen.js
 import React, { useRef } from "react";
 import {
   View,
@@ -14,6 +14,8 @@ import {
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigation } from "@react-navigation/native";
+import { StatusBar } from "expo-status-bar";
+
 import {
   contactoSchema,
   contactoVacio,
@@ -21,6 +23,7 @@ import {
 } from "../schemas/contactoSchema.js";
 import { useSesion } from "../context/SesionContext.js";
 import FormField from "../components/FormField.js";
+import { SecondaryHeader } from "../components/organisms/SecondaryHeader.js";
 import { colors, spacing, typography, radius } from "../theme";
 
 export default function ContactoScreen() {
@@ -48,7 +51,6 @@ export default function ContactoScreen() {
   });
 
   const onSubmit = async (datos) => {
-    // Simulación de envío requerida por la rúbrica
     await new Promise((resolve) => setTimeout(resolve, 800));
     console.log("Feedback enviado de forma exitosa:", datos);
 
@@ -76,11 +78,13 @@ export default function ContactoScreen() {
       style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
+      <StatusBar style="dark" translucent backgroundColor="transparent" />
+      <SecondaryHeader title="Contacto y Feedback" />
+
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.titulo}>Contacto y Feedback</Text>
         <Text style={styles.subtitulo}>
           Envíanos tus reportes, consultas o sugerencias sobre la app.
         </Text>
@@ -200,7 +204,7 @@ export default function ContactoScreen() {
           numberOfLines={4}
           maxLength={500}
           returnKeyType="done"
-          blurOnSubmit={true} // Crucial para cerrar el teclado correctamente en inputs multilinea
+          blurOnSubmit={true}
         />
 
         {/* Switch Términos */}
@@ -250,13 +254,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: spacing.md,
-    gap: spacing.md, // Se amplió el gap para una mejor experiencia visual en móviles
-  },
-  titulo: {
-    ...typography.h2,
-    fontSize: 22,
-    fontWeight: "700",
-    color: colors.textPrimary,
+    gap: spacing.md,
   },
   subtitulo: {
     ...typography.caption,

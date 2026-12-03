@@ -1,101 +1,64 @@
+// src/components/molecules/WeekDaySelector.js
 import React from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
-import { colors, palette, radius, spacing, fontSize } from "../../theme";
+import { View, Text, StyleSheet, Pressable } from "react-native";
+import { colors, radius, spacing, fontSize } from "../../theme";
 
-export const WeekDaySelector = ({
-  days = [],
-  selectedDay = "J",
-  onSelectDay,
-  style,
-}) => {
+export function WeekDaySelector({ days, selectedIndex, onSelectDay }) {
   return (
-    <View style={[styles.container, style]}>
+    <View style={styles.container}>
       {days.map((item, index) => {
-        const isSelected = item.day === selectedDay;
-
+        const isSelected = selectedIndex === index || item.active;
         return (
           <Pressable
-            key={`${item.day}-${index}`}
-            onPress={() => onSelectDay && onSelectDay(item.day)}
-            style={({ pressed }) => [
-              styles.dayCard,
-              isSelected && styles.dayCardActive,
-              pressed && styles.pressed,
-            ]}
+            key={index}
+            onPress={() => onSelectDay && onSelectDay(index)}
+            style={[styles.dayCard, isSelected && styles.activeDayCard]}
           >
-            <Text
-              style={[styles.dayLetter, isSelected && styles.dayTextActive]}
-            >
-              {item.day}
+            <Text style={[styles.label, isSelected && styles.activeText]}>
+              {item.label}
             </Text>
-            <Text
-              style={[styles.dayNumber, isSelected && styles.dayTextActive]}
-            >
+            <Text style={[styles.date, isSelected && styles.activeText]}>
               {item.date}
             </Text>
-
-            <View
-              style={[
-                styles.indicatorDot,
-                item.hasBlocks && {
-                  backgroundColor: isSelected
-                    ? palette.white
-                    : palette.secondary[500],
-                },
-              ]}
-            />
           </Pressable>
         );
       })}
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: palette.white,
-    borderRadius: radius.xl ?? 16,
-    paddingVertical: spacing.sm ?? 8,
-    paddingHorizontal: spacing.xs ?? 6,
+    backgroundColor: colors.surface,
+    padding: 8,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: palette.neutral[200],
+    borderColor: colors.border,
+    marginBottom: spacing.md,
   },
   dayCard: {
-    flex: 1,
     alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: spacing.xs ?? 6,
-    borderRadius: radius.md ?? 10,
-    marginHorizontal: 2,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
   },
-  dayCardActive: {
+  activeDayCard: {
     backgroundColor: colors.primary,
   },
-  dayLetter: {
-    fontSize: fontSize.xs ?? 11,
+  label: {
+    fontSize: 11,
     fontWeight: "600",
-    color: palette.neutral[500],
+    color: colors.textSecondary,
     marginBottom: 2,
   },
-  dayNumber: {
-    fontSize: fontSize.sm ?? 14,
+  date: {
+    fontSize: fontSize.xs,
     fontWeight: "700",
     color: colors.text,
   },
-  dayTextActive: {
-    color: palette.white,
-  },
-  indicatorDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "transparent",
-    marginTop: 4,
-  },
-  pressed: {
-    opacity: 0.8,
+  activeText: {
+    color: "#FFFFFF",
   },
 });

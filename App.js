@@ -18,76 +18,55 @@ import {
 // Context de Sesión
 import { SesionProvider, useSesion } from "./src/context/SesionContext.js";
 
-// Pantallas principales de maquetas
-import ScheduleScreen from "./src/screens/ScheduleScreen.js"; // Cronograma
-import CalendarScreen from "./src/screens/CalendarScreen.js"; // Calendario
-import NotesScreen from "./src/screens/NotesScreen.js"; // Apuntes
-import FocusScreen from "./src/screens/FocusScreen.js"; // Enfoque
-import SettingsScreen from "./src/screens/SettingsScreen.js"; // Ajustes
-import BlockDetailScreen from "./src/screens/BlockDetailScreen.js"; // Detalle de Bloque
-import UploadNoteModal from "./src/screens/UploadNoteModal.js"; // Modal de Subida de Apunte
-import ScheduleBlockModal from "./src/screens/ScheduleBlockModal.js"; // Modal de Agendar Bloque
-import ProfileMenuModal from "./src/screens/ProfileMenuModal.js"; // Modal de Perfil
-import ProfileScreen from "./src/screens/ProfileScreen.js"; // Pantalla de Perfil
-import LoginScreen from "./src/screens/LoginScreen.js"; // Pantalla de Login (Agregada para LAB-04)
+// Pantallas principales
+import ScheduleScreen from "./src/screens/ScheduleScreen.js";
+import CalendarScreen from "./src/screens/CalendarScreen.js";
+import NotesScreen from "./src/screens/NotesScreen.js";
+import FocusScreen from "./src/screens/FocusScreen.js";
+import SettingsScreen from "./src/screens/SettingsScreen.js";
+import BlockDetailScreen from "./src/screens/BlockDetailScreen.js";
+import UploadNoteModal from "./src/screens/UploadNoteModal.js";
+import ScheduleBlockModal from "./src/screens/ScheduleBlockModal.js";
+import ProfileMenuModal from "./src/screens/ProfileMenuModal.js";
+import ProfileScreen from "./src/screens/ProfileScreen.js";
+import LoginScreen from "./src/screens/LoginScreen.js";
 import FocusSuccessScreen from "./src/screens/FocusSuccessScreen.js";
+import ContactoScreen from "./src/screens/ContactoScreen.js";
+import ChatScreen from "./src/screens/ChatScreen.js";
+import SyncCalendarScreen from "./src/screens/SyncCalendarScreen.js";
 
 import { colors } from "./src/theme/colors.js";
-import { Avatar } from "./src/components/atoms/Avatar.js";
+import * as Sentry from "@sentry/react-native";
 
-import ContactoScreen from "./src/screens/ContactoScreen.js";
+Sentry.init({
+  dsn: "https://c8496136e4a9a30d52f28f9c03ec3c7e@o4512528095051776.ingest.us.sentry.io/4512528133390336",
+  sendDefaultPii: true,
+  enableLogs: true,
+  enableInExpoDevelopment: true,
+});
 
-const primaryColor = colors.primary;
-
-// Hooks auxiliares para la navegación condicional (Punto 5 del LAB-04)
 const useEstaLogueado = () => useSesion().estaLogueado;
 const useNoEstaLogueado = () => !useSesion().estaLogueado;
 
-// 1. Stack de Cronograma (Lista -> Detalle)
 const CronogramaStack = createNativeStackNavigator({
   screenOptions: { headerShown: false },
-  screens: {
-    Cronograma: {
-      screen: ScheduleScreen,
-    },
-    DetalleBloque: {
-      screen: BlockDetailScreen,
-      options: ({ route }) => ({
-        headerShown: true, // Header nativo con botón "Atrás" automático
-        title: `Detalle del Bloque #${route.params?.id ?? ""}`,
-      }),
-    },
-  },
+  screens: { Cronograma: { screen: ScheduleScreen } },
 });
 
-// 2. Stack de Apuntes (Lista -> Detalle de Apunte)
 const ApuntesStack = createNativeStackNavigator({
   screenOptions: { headerShown: false },
-  screens: {
-    Apuntes: {
-      screen: NotesScreen,
-    },
-    // Aquí puedes agregar pantallas secundarias de apuntes:
-    // DetalleApunte: { screen: DetalleApunteScreen, options: { headerShown: true, title: "Visor de Apunte" } }
-  },
+  screens: { Apuntes: { screen: NotesScreen } },
 });
 
-// 3. Stack de Calendario
 const CalendarioStack = createNativeStackNavigator({
   screenOptions: { headerShown: false },
-  screens: {
-    Calendario: {
-      screen: CalendarScreen,
-    },
-  },
+  screens: { Calendario: { screen: CalendarScreen } },
 });
 
 const FocusStack = createNativeStackNavigator({
   screenOptions: { headerShown: false },
   screens: {
-    Enfoque: {
-      screen: FocusScreen,
-    },
+    Enfoque: { screen: FocusScreen },
     FocusSuccess: {
       screen: FocusSuccessScreen,
       options: { headerShown: true, title: "Comprobante de Enfoque" },
@@ -95,7 +74,6 @@ const FocusStack = createNativeStackNavigator({
   },
 });
 
-// 4. Tabs Principales
 const MainTabs = createBottomTabNavigator({
   screenOptions: {
     headerShown: false,
@@ -131,7 +109,7 @@ const MainTabs = createBottomTabNavigator({
       },
     },
     EnfoqueTab: {
-      screen: FocusStack, // Puede ir directo si no tiene pantallas hijas
+      screen: FocusStack,
       options: {
         title: "Enfoque",
         tabBarIcon: ({ color, size }) => (
@@ -142,7 +120,6 @@ const MainTabs = createBottomTabNavigator({
   },
 });
 
-// 5. RootStack (Solo Autenticación, Modales flotantes y Pantallas independientes)
 const RootStack = createNativeStackNavigator({
   screens: {
     Main: {
@@ -155,7 +132,6 @@ const RootStack = createNativeStackNavigator({
       screen: LoginScreen,
       options: { headerShown: false },
     },
-    // Modales flotantes
     SubirApunte: {
       if: useEstaLogueado,
       screen: UploadNoteModal,
@@ -171,37 +147,72 @@ const RootStack = createNativeStackNavigator({
         title: "Agendar Bloque",
       },
     },
+
+    // 1. MODAL TRANSPARENTE DIRECTO (Igual que AgendarBloque)
     ProfileMenu: {
       if: useEstaLogueado,
       screen: ProfileMenuModal,
-      options: { presentation: "modal", title: "Mi Cuenta" },
+      options: {
+        presentation: "transparentModal",
+        animation: "slide_from_bottom",
+        headerShown: false,
+        contentStyle: { backgroundColor: "transparent" },
+      },
     },
-    // Pantallas globales de configuración y feedback
-    Settings: {
-      if: useEstaLogueado,
-      screen: SettingsScreen,
-      options: { title: "Configuración y Ajustes" },
-    },
+
+    // 2. PANTALLAS COMPLETAS DE PERFIL
     Perfil: {
       if: useEstaLogueado,
       screen: ProfileScreen,
-      options: { headerShown: false, title: "Perfil" },
+      options: { headerShown: false },
     },
-    Contacto: {
+    Settings: {
+      if: useEstaLogueado,
+      screen: SettingsScreen,
+      options: { headerShown: false },
+    },
+    ContactoFeedback: {
       if: useEstaLogueado,
       screen: ContactoScreen,
-      options: { title: "Contacto y Feedback" },
+      options: { headerShown: false },
+    },
+
+    FocusSuccess: {
+      if: useEstaLogueado,
+      screen: FocusSuccessScreen,
+      options: { headerShown: false },
+    },
+    Chat: {
+      if: useEstaLogueado,
+      screen: ChatScreen,
+      options: { title: "Asistente IA Stuhbit" },
+    },
+    DetalleBloque: {
+      if: useEstaLogueado,
+      screen: BlockDetailScreen,
+      options: ({ route }) => ({
+        headerShown: true,
+        title: `Detalle del Bloque #${route.params?.id ?? ""}`,
+        headerBackTitleVisible: false,
+      }),
+    },
+    SyncCalendar: {
+      if: useEstaLogueado,
+      screen: SyncCalendarScreen,
+      options: {
+        headerShown: true,
+        title: "Sincronizar Calendario",
+        headerBackTitleVisible: false,
+      },
     },
   },
 });
 
 const Navigation = createStaticNavigation(RootStack);
 
-// Activa el listener para persistir cambios automáticamente en AsyncStorage
 suscribirPersistencia(store);
 
-export default function App() {
-  // Carga inicial de datos desde AsyncStorage al arrancar la aplicación
+export default Sentry.wrap(function App() {
   useEffect(() => {
     cargarBloques().then((items) => {
       if (items) {
@@ -220,4 +231,4 @@ export default function App() {
       </Provider>
     </SafeAreaProvider>
   );
-}
+});

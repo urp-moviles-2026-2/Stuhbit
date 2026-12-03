@@ -51,7 +51,7 @@ export const palette = {
     50: "#F8FAFC",
   },
   danger: "#EF4444",
-  background: "#E8EDF5",
+  background: "#F8FAFC",
   surface: "#FFFFFF",
   white: "#FFFFFF",
   black: "#000000",

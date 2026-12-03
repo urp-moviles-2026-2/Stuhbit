@@ -1,343 +1,220 @@
+// src/components/organisms/TimelineItem.js
 import React from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, palette, radius, spacing, fontSize } from "../../theme";
-import { TagBadge } from "../atoms/TagBadge";
+import { colors, palette, radius, fontSize, spacing } from "../../theme";
 
-export const TimelineItem = ({
-  timeRange = "09:00 - 10:30",
-  title,
-  course,
-  location,
-  status = "pendiente", // 'completado' | 'en_curso' | 'pendiente'
-  priority,
-  isLast = false,
-  onPress,
-  onToggleComplete,
-  onOpenPomodoro,
-}) => {
-  const isCompleted = status === "completado";
-  const isInProgress = status === "en_curso";
+export function TimelineItem({ block, onPressBlock }) {
+  if (!block) return null;
+
+  // Normalización de datos para soportar Redux + Mocks
+  const startTime = block.horaInicio || block.startTime || "08:00";
+  const endTime = block.horaFin || block.endTime || "10:00";
+  const title =
+    block.nombre || block.title || block.curso || "Bloque de Estudio";
+  const courseCode = block.codigoCurso || block.courseCode || "#STU-101";
+  const description = block.descripcion || block.description || "";
+  const location = block.ubicacion || block.location || "";
+  const isCompleted = block.status === "completado";
 
   return (
-    <View style={styles.container}>
-      {/* 1. Track y Nodo de la Línea de Tiempo */}
-      <View style={styles.trackCol}>
-        <View
-          style={[
-            styles.node,
-            isCompleted && styles.nodeCompleted,
-            isInProgress && styles.nodeInProgress,
-          ]}
-        >
-          {isCompleted ? (
-            <Ionicons
-              name="checkmark"
-              size={14}
-              color={palette.secondary[600]}
-            />
-          ) : isInProgress ? (
-            <Ionicons
-              name="stopwatch-outline"
-              size={14}
-              color={colors.primary}
-            />
-          ) : (
-            <View style={styles.nodeDot} />
-          )}
+    <View style={styles.rowWrapper}>
+      {/* Indicador lateral de línea de tiempo */}
+      <View style={styles.timelineTrack}>
+        <View style={[styles.statusDot, isCompleted && styles.completedDot]}>
+          <Ionicons
+            name={isCompleted ? "checkmark" : "ellipse"}
+            size={10}
+            color={isCompleted ? "#FFFFFF" : palette.neutral[400]}
+          />
         </View>
-        {!isLast && <View style={styles.trackLine} />}
+        <View style={styles.trackLine} />
       </View>
 
-      {/* 2. Tarjeta del Bloque */}
+      {/* Tarjeta interactiva del bloque */}
       <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.card,
-          isInProgress && styles.cardInProgress,
-          pressed && styles.cardPressed,
-        ]}
+        style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+        onPress={() => onPressBlock && onPressBlock(block)}
       >
-        {/* Cabecera de la tarjeta: Horario, Status y Botón Check rápido */}
-        <View style={styles.headerRow}>
-          <View style={styles.timeAndStatus}>
+        <View style={styles.cardHeader}>
+          <View style={styles.timeRow}>
             <Ionicons
               name="time-outline"
-              size={13}
-              color={isInProgress ? colors.primary : colors.textSecondary}
+              size={14}
+              color={colors.textSecondary}
             />
-            <Text
-              style={[
-                styles.timeText,
-                isInProgress && { color: colors.primary, fontWeight: "700" },
-              ]}
-            >
-              {timeRange}
+            <Text style={styles.timeText}>
+              {startTime} - {endTime}
             </Text>
-
-            <View
-              style={[
-                styles.statusBadge,
-                isCompleted && styles.statusBadgeCompleted,
-                isInProgress && styles.statusBadgeInProgress,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.statusBadgeText,
-                  isCompleted && styles.statusTextCompleted,
-                  isInProgress && styles.statusTextInProgress,
-                ]}
-              >
-                {isCompleted
-                  ? "Completado"
-                  : isInProgress
-                    ? "• En curso"
-                    : "Pendiente"}
-              </Text>
-            </View>
-
-            {priority && (
-              <View style={styles.priorityBadge}>
-                <Text style={styles.priorityText}>⚡ {priority}</Text>
-              </View>
-            )}
           </View>
-
-          {/* Botón rápido para cambiar estado */}
-          <Pressable
-            onPress={onToggleComplete}
-            hitSlop={8}
+          <View
             style={[
-              styles.checkCircle,
-              isCompleted && styles.checkCircleCompleted,
+              styles.statusBadge,
+              isCompleted ? styles.completedBadge : styles.pendingBadge,
             ]}
           >
-            <Ionicons
-              name="checkmark"
-              size={14}
-              color={isCompleted ? palette.white : palette.neutral[400]}
-            />
-          </Pressable>
+            <Text
+              style={[
+                styles.statusBadgeText,
+                isCompleted ? styles.completedText : styles.pendingText,
+              ]}
+            >
+              {isCompleted ? "Completado" : "Pendiente"}
+            </Text>
+          </View>
         </View>
 
-        {/* Título y Curso */}
-        <Text
-          numberOfLines={2}
-          style={[styles.title, isCompleted && styles.titleCompleted]}
-        >
+        <Text style={[styles.title, isCompleted && styles.completedTitle]}>
           {title}
         </Text>
 
-        {/* Fila de Tags / Etiquetas */}
-        <View style={styles.tagsRow}>
-          {course && <TagBadge label={`#${course}`} variant="primary" />}
-          {location && (
-            <TagBadge
-              label={location}
-              icon={
-                <Ionicons
-                  name="location-outline"
-                  size={11}
-                  color={palette.neutral[600]}
-                />
-              }
-            />
-          )}
+        <View style={styles.metaRow}>
+          <View style={styles.codeTag}>
+            <Text style={styles.codeTagText}>{courseCode}</Text>
+          </View>
+
+          {location ? (
+            <View style={styles.locationTag}>
+              <Ionicons
+                name="location-outline"
+                size={12}
+                color={colors.textSecondary}
+              />
+              <Text style={styles.locationText}>{location}</Text>
+            </View>
+          ) : null}
         </View>
 
-        {/* Pie contextual para el bloque activo: Botón Pomodoro */}
-        {isInProgress && onOpenPomodoro && (
-          <View style={styles.pomodoroFooter}>
-            <View style={styles.soundIndicator}>
-              <Ionicons
-                name="volume-medium-outline"
-                size={14}
-                color={palette.neutral[500]}
-              />
-              <Text style={styles.soundText}>Lluvia suave activa</Text>
-            </View>
-            <Pressable
-              onPress={onOpenPomodoro}
-              style={({ pressed }) => [
-                styles.pomodoroBtn,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Text style={styles.pomodoroBtnText}>Abrir Pomodoro →</Text>
-            </Pressable>
-          </View>
-        )}
+        {description ? (
+          <Text style={styles.description} numberOfLines={2}>
+            {description}
+          </Text>
+        ) : null}
       </Pressable>
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: {
+  rowWrapper: {
     flexDirection: "row",
-    width: "100%",
-    marginBottom: spacing.xs ?? 6,
+    marginBottom: spacing.xs,
   },
-  trackCol: {
-    width: 32,
+  timelineTrack: {
+    width: 28,
     alignItems: "center",
+    paddingTop: 16,
   },
-  node: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
+  statusDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
     borderColor: palette.neutral[300],
-    backgroundColor: palette.white,
+    backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    zIndex: 1,
-    marginTop: 10,
+    zIndex: 2,
   },
-  nodeCompleted: {
-    borderColor: palette.secondary[500],
-    backgroundColor: palette.secondary[50],
-  },
-  nodeInProgress: {
-    borderColor: colors.primary,
-    backgroundColor: palette.primary[50],
-  },
-  nodeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: palette.neutral[300],
+  completedDot: {
+    backgroundColor: "#059669",
+    borderColor: "#059669",
   },
   trackLine: {
-    flex: 1,
+    position: "absolute",
+    top: 34,
+    bottom: -10,
     width: 2,
     backgroundColor: palette.neutral[200],
-    marginVertical: 4,
   },
   card: {
     flex: 1,
-    backgroundColor: palette.white,
-    borderRadius: radius.lg ?? 14,
+    backgroundColor: colors.surface,
+    padding: 14,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: palette.neutral[200],
-    padding: spacing.md ?? 14,
-    marginBottom: spacing.sm ?? 10,
+    borderColor: colors.border,
+    marginLeft: 6,
   },
-  cardInProgress: {
-    borderColor: colors.primary,
-    borderWidth: 1.5,
-    backgroundColor: "#FDFEFF",
-  },
-  cardPressed: {
+  pressed: {
     opacity: 0.9,
-    transform: [{ scale: 0.99 }],
   },
-  headerRow: {
+  cardHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 6,
   },
-  timeAndStatus: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    flexWrap: "wrap",
-  },
-  timeText: {
-    fontSize: fontSize.xxs ?? 12,
-    color: colors.textSecondary,
-    fontWeight: "600",
-  },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: radius.full || 9999,
-    backgroundColor: palette.neutral[100],
-  },
-  statusBadgeCompleted: {
-    backgroundColor: palette.secondary[50],
-  },
-  statusBadgeInProgress: {
-    backgroundColor: palette.primary[50],
-  },
-  statusBadgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: palette.neutral[600],
-  },
-  statusTextCompleted: {
-    color: palette.secondary[700],
-  },
-  statusTextInProgress: {
-    color: colors.primary,
-  },
-  priorityBadge: {
-    backgroundColor: palette.tertiary[50],
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  priorityText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: palette.tertiary[700],
-  },
-  checkCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: palette.neutral[300],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkCircleCompleted: {
-    backgroundColor: palette.secondary[500],
-    borderColor: palette.secondary[500],
-  },
-  title: {
-    fontSize: fontSize.sm ?? 14,
-    fontWeight: "700",
-    color: colors.text,
-    marginBottom: 6,
-  },
-  titleCompleted: {
-    textDecorationLine: "line-through",
-    color: colors.textSecondary,
-  },
-  tagsRow: {
-    flexDirection: "row",
-    gap: 6,
-    flexWrap: "wrap",
-    marginTop: 2,
-  },
-  pomodoroFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 12,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: palette.neutral[100],
-  },
-  soundIndicator: {
+  timeRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
   },
-  soundText: {
+  timeText: {
     fontSize: 11,
+    fontWeight: "700",
     color: colors.textSecondary,
   },
-  pomodoroBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 6,
+  statusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.full,
   },
-  pomodoroBtnText: {
-    fontSize: 12,
+  pendingBadge: {
+    backgroundColor: palette.neutral[100],
+  },
+  completedBadge: {
+    backgroundColor: "#ECFDF5",
+  },
+  statusBadgeText: {
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  pendingText: {
+    color: colors.textSecondary,
+  },
+  completedText: {
+    color: "#047857",
+  },
+  title: {
+    fontSize: fontSize.xs,
+    fontWeight: "700",
+    color: colors.text,
+    marginBottom: 6,
+  },
+  completedTitle: {
+    textDecorationLine: "line-through",
+    color: colors.textSecondary,
+  },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 4,
+  },
+  codeTag: {
+    backgroundColor: palette.primary[50],
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.xs,
+  },
+  codeTagText: {
+    fontSize: 10,
     fontWeight: "700",
     color: colors.primary,
+  },
+  locationTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  locationText: {
+    fontSize: 10,
+    color: colors.textSecondary,
+  },
+  description: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    marginTop: 4,
   },
 });

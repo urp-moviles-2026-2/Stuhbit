@@ -1,717 +1,560 @@
-import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Switch } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
-import { useSelector } from "react-redux";
-import { colors, palette, spacing, typography } from "../theme";
-import { ScreenLayout } from "../components/templates/ScreenLayout.js";
-import { Card } from "../components/molecules/Card.js";
-import { ProgressBar } from "../components/atoms/ProgressBar.js";
+// src/screens/ProfileScreen.js
+import React, { useState, useLayoutEffect } from "react";
 import {
-  selectPendingBlocksCount,
-  selectCompletedBlocksCount,
-} from "../store/scheduleSlice.js";
-import { useSesion } from "../context/SesionContext.js";
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  Pressable,
+  Switch,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
+import { Ionicons } from "@expo/vector-icons";
+import { useSelector } from "react-redux";
+import { useNavigation } from "@react-navigation/native";
+
+import { colors, palette, radius, spacing, fontSize } from "../theme";
+import { useSesion } from "../context/SesionContext";
+import { selectAllBlocks } from "../store/scheduleSlice";
+import { SecondaryHeader } from "../components/organisms/SecondaryHeader";
 
 export default function ProfileScreen() {
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
+  const { usuario } = useSesion();
+  const blocks = useSelector(selectAllBlocks);
 
-  // --- Redux y sesión (LAB-04) ---
-  const pendientes = useSelector(selectPendingBlocksCount);
-  const completados = useSelector(selectCompletedBlocksCount);
-  const { usuario, cerrarSesion } = useSesion();
+  const [alertsEnabled, setAlertsEnabled] = useState(true);
 
-  const [alertasActivas, setAlertasActivas] = useState(true);
+  useLayoutEffect(() => {
+    const parent = navigation.getParent();
+    if (parent) {
+      parent.setOptions({ tabBarStyle: { display: "none" } });
+    }
+    return () => {
+      if (parent) {
+        parent.setOptions({ tabBarStyle: undefined });
+      }
+    };
+  }, [navigation]);
 
-  const nombre = usuario?.nombre || "Sofía Mendoza";
-  const iniciales = nombre
+  const totalBlocks = blocks.length > 0 ? blocks.length : 22;
+  const completedBlocks =
+    blocks.length > 0
+      ? blocks.filter((b) => b.status === "completado").length
+      : 18;
+
+  const nombreUsuario = usuario?.nombre || "Francisco Requena";
+  const correoUsuario = usuario?.correo || "francisco.requena@urp.edu.pe";
+  const iniciales = nombreUsuario
     .split(" ")
     .map((n) => n[0])
     .join("")
     .substring(0, 2)
     .toUpperCase();
 
-  const STATS = [
-    {
-      id: "pending",
-      label: "Pendientes",
-      value: pendientes.toString(),
-      icon: "clipboard-outline",
-      iconColor: "#D97706",
-      iconBg: "#FEF3C7",
-      valueColor: "#0F172A",
-    },
-    {
-      id: "completed",
-      label: "Completados",
-      value: completados.toString(),
-      icon: "checkmark-circle-outline",
-      iconColor: "#059669",
-      iconBg: "#D1FAE5",
-      valueColor: "#059669",
-    },
-    {
-      id: "total",
-      label: "Bloques Total",
-      value: (pendientes + completados).toString(),
-      icon: "grid-outline",
-      iconColor: "#3D32D1",
-      iconBg: "#EDE9FE",
-      valueColor: "#0F172A",
-    },
-  ];
-
   return (
-    <ScreenLayout
-      header={
-        <View style={styles.topBar}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={styles.backBtn}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            accessibilityRole="button"
-            accessibilityLabel="Volver"
-          >
-            <Ionicons
-              name="arrow-back"
-              size={22}
-              color={colors.textSecondary}
-            />
-          </TouchableOpacity>
-          <Text style={styles.topTitle}>Perfil Y Ajustes</Text>
-          <View style={styles.topAvatar}>
-            <Ionicons name="person-outline" size={18} color={palette.white} />
-          </View>
-        </View>
-      }
-    >
-      <View style={styles.screenContent}>
-        {/* Encabezado "Mi Perfil" + botón circular de salida rápida */}
-        <View style={styles.titleRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.pageTitle}>Mi Perfil</Text>
-            <Text style={styles.pageSubtitle}>
+    <View style={styles.root}>
+      <StatusBar style="dark" />
+      <SecondaryHeader title="Mi Perfil y Ajustes" />
+
+      <ScrollView
+        contentContainerStyle={[
+          styles.container,
+          { paddingBottom: spacing.xl + insets.bottom },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.sectionTitle}>Mi Perfil</Text>
+            <Text style={styles.sectionSub}>
               Cuenta Académica Institucional
             </Text>
           </View>
-          <TouchableOpacity
-            style={styles.logoutIconBtn}
-            onPress={cerrarSesion}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel="Cerrar sesión"
-          >
-            <Ionicons name="log-out-outline" size={20} color="#D6455D" />
-          </TouchableOpacity>
         </View>
 
-        {/* Tarjeta principal del estudiante */}
-        <Card variant="elevated" style={styles.profileCard}>
-          <View style={styles.avatarWrap}>
-            <View style={styles.avatar}>
+        {/* Card de Perfil */}
+        <View style={styles.profileCard}>
+          <View style={styles.avatarContainer}>
+            <View style={styles.avatarCircle}>
               <Text style={styles.avatarText}>{iniciales}</Text>
             </View>
-            <View style={styles.avatarBadge}>
-              <Ionicons name="school" size={13} color={palette.white} />
+            <View style={styles.degreeBadge}>
+              <Ionicons name="school" size={12} color="#FFFFFF" />
             </View>
           </View>
 
-          <Text style={styles.name}>{nombre}</Text>
-          <Text style={styles.career}>
-            Ingeniería Informática <Text style={styles.dot}>•</Text>{" "}
-            <Text style={styles.cycle}>Ciclo 8</Text>
+          <Text style={styles.userName}>{nombreUsuario}</Text>
+          <Text style={styles.userEmail}>{correoUsuario}</Text>
+          <Text style={styles.userCareer}>
+            Ingeniería Informática <Text style={styles.dotSeparator}>•</Text>{" "}
+            <Text style={styles.cycleText}>Ciclo 8</Text>
           </Text>
 
-          <View style={styles.profileBadges}>
-            <View style={[styles.pillBadge, { backgroundColor: "#E5E4FC" }]}>
-              <View style={styles.statusDot} />
-              <Text style={[styles.pillBadgeText, { color: "#3D32D1" }]}>
-                Semestre 2026-2
-              </Text>
+          <View style={styles.pillsRow}>
+            <View style={styles.semesterPill}>
+              <View style={styles.blueDot} />
+              <Text style={styles.semesterText}>Semestre 2026–2</Text>
             </View>
-
-            <View style={[styles.pillBadge, { backgroundColor: "#FDE8D0" }]}>
-              <Text style={styles.flameIcon}>🔥</Text>
-              <Text style={[styles.pillBadgeText, { color: "#6B3410" }]}>
-                Racha: 5 días
-              </Text>
+            <View style={styles.streakPill}>
+              <Ionicons name="flame" size={14} color="#D97706" />
+              <Text style={styles.streakText}>Racha: 5 días</Text>
             </View>
           </View>
-        </Card>
-
-        {/* Estadísticas (Redux) - Compactas */}
-        <View style={styles.statsRow}>
-          {STATS.map((stat) => (
-            <View key={stat.id} style={styles.statCard}>
-              <View style={[styles.statIcon, { backgroundColor: stat.iconBg }]}>
-                <Ionicons name={stat.icon} size={16} color={stat.iconColor} />
-              </View>
-
-              <Text style={[styles.statValue, { color: stat.valueColor }]}>
-                {stat.value}
-              </Text>
-
-              <Text
-                style={styles.statLabel}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              >
-                {stat.label}
-              </Text>
-            </View>
-          ))}
         </View>
 
-        {/* Progreso del semestre */}
-        <Card variant="elevated" style={styles.sectionCard}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.cardLabel}>PROGRESO DEL SEMESTRE</Text>
-            <Text style={styles.percentText}>50%</Text>
-          </View>
-
-          <ProgressBar
-            progress={0.5}
-            color="#3D32D1"
-            height={8}
-            style={{ marginVertical: 14 }}
-          />
-
-          <View style={[styles.rowBetween, { marginBottom: 10 }]}>
-            <View style={styles.weekRow}>
-              <Ionicons name="calendar-outline" size={14} color="#3D32D1" />
-              <Text style={styles.weekText}>Semana 8 de 16</Text>
+        {/* Métricas */}
+        <View style={styles.statsRow}>
+          <View style={styles.statCard}>
+            <View style={[styles.statIconBox, { backgroundColor: "#EEF2FF" }]}>
+              <Ionicons name="time-outline" size={18} color={colors.primary} />
             </View>
-            <Text style={styles.cardNote}>Mitad de período</Text>
+            <Text style={styles.statValue}>142h</Text>
+            <Text style={styles.statLabel}>Estudiadas</Text>
           </View>
 
-          <Text style={styles.progressDescription}>
+          <View style={styles.statCard}>
+            <View style={[styles.statIconBox, { backgroundColor: "#ECFDF5" }]}>
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={18}
+                color="#059669"
+              />
+            </View>
+            <Text style={styles.statValue}>{completedBlocks}</Text>
+            <Text style={styles.statLabel}>Completados</Text>
+          </View>
+
+          <View style={styles.statCard}>
+            <View style={[styles.statIconBox, { backgroundColor: "#EEF2FF" }]}>
+              <Ionicons name="grid-outline" size={18} color={colors.primary} />
+            </View>
+            <Text style={styles.statValue}>{totalBlocks}</Text>
+            <Text style={styles.statLabel}>Bloques Total</Text>
+          </View>
+        </View>
+
+        {/* Progreso del Semestre */}
+        <View style={styles.progressCard}>
+          <View style={styles.progressHeader}>
+            <Text style={styles.cardHeaderTitle}>PROGRESO DEL SEMESTRE</Text>
+            <Text style={styles.progressPercentText}>50%</Text>
+          </View>
+
+          <View style={styles.progressBarBg}>
+            <View style={[styles.progressBarFill, { width: "50%" }]} />
+          </View>
+
+          <View style={styles.progressSubRow}>
+            <Ionicons
+              name="calendar-outline"
+              size={14}
+              color={colors.primary}
+            />
+            <Text style={styles.progressSubTitle}>Semana 8 de 16</Text>
+            <Text style={styles.progressRightSub}>Mita de período</Text>
+          </View>
+
+          <Text style={styles.progressFootnote}>
             Quedan 8 semanas para el cierre de evaluaciones finales. Ritmo de
             estudio constante.
           </Text>
-        </Card>
+        </View>
 
-        {/* Ajustes de la aplicación */}
-        <Text style={styles.sectionTitle}>AJUSTES DE LA APLICACIÓN</Text>
-        <Card variant="elevated" style={styles.settingsCard}>
-          <TouchableOpacity
-            style={[styles.settingRow, styles.rowDivider]}
-            onPress={() => navigation.navigate("ProfileMenu")}
-            activeOpacity={0.7}
+        {/* Ajustes de la Aplicación */}
+        <Text style={styles.groupHeaderTitle}>AJUSTES DE LA APLICACIÓN</Text>
+
+        <View style={styles.settingsGroup}>
+          <Pressable
+            style={styles.settingItem}
+            onPress={() => navigation.navigate("Settings")}
           >
-            <View style={[styles.settingIcon, { backgroundColor: "#E5E8FC" }]}>
-              <Ionicons name="options-outline" size={20} color="#3D32D1" />
+            <View
+              style={[styles.settingIconBox, { backgroundColor: "#EEF2FF" }]}
+            >
+              <Ionicons
+                name="options-outline"
+                size={18}
+                color={colors.primary}
+              />
             </View>
-            <View style={styles.settingText}>
+            <View style={styles.settingContent}>
               <Text style={styles.settingTitle}>Ajustes del Sistema</Text>
-              <Text style={styles.settingSub} numberOfLines={1}>
+              <Text style={styles.settingSub}>
                 Zona horaria, sincronización de calendario
               </Text>
             </View>
             <Ionicons
               name="chevron-forward"
-              size={18}
-              color={colors.textSecondary}
+              size={16}
+              color={palette.neutral[400]}
             />
-          </TouchableOpacity>
+          </Pressable>
 
-          <View style={[styles.settingRow, styles.rowDivider]}>
-            <View style={[styles.settingIcon, { backgroundColor: "#EFE8FC" }]}>
+          <View style={styles.settingDivider} />
+
+          <View style={styles.settingItem}>
+            <View
+              style={[styles.settingIconBox, { backgroundColor: "#EEF2FF" }]}
+            >
               <Ionicons
                 name="notifications-outline"
-                size={20}
-                color="#7C4DDB"
+                size={18}
+                color={colors.primary}
               />
             </View>
-            <View style={styles.settingText}>
+            <View style={styles.settingContent}>
               <Text style={styles.settingTitle}>
                 Alertas de bloques de estudio
               </Text>
-              <Text style={styles.settingSub} numberOfLines={1}>
-                Notificaciones y recordatorios Pomodoro
+              <Text style={styles.settingSub}>
+                Notificaciones y recordatorios Pom...
               </Text>
             </View>
             <Switch
-              value={alertasActivas}
-              onValueChange={setAlertasActivas}
-              trackColor={{ false: "#D0D3DA", true: "#0B6E4F" }}
-              thumbColor={palette.white}
+              value={alertsEnabled}
+              onValueChange={setAlertsEnabled}
+              trackColor={{ false: palette.neutral[300], true: "#99F6E4" }}
+              thumbColor={alertsEnabled ? "#0D9488" : "#FFFFFF"}
             />
           </View>
 
-          <TouchableOpacity style={styles.settingRow} activeOpacity={0.7}>
-            <View style={[styles.settingIcon, { backgroundColor: "#FDE8D0" }]}>
-              <Ionicons name="sunny-outline" size={20} color="#D97706" />
+          <View style={styles.settingDivider} />
+
+          <Pressable style={styles.settingItem} onPress={() => {}}>
+            <View
+              style={[styles.settingIconBox, { backgroundColor: "#FEF3C7" }]}
+            >
+              <Ionicons name="sunny-outline" size={18} color="#D97706" />
             </View>
-            <View style={styles.settingText}>
+            <View style={styles.settingContent}>
               <Text style={styles.settingTitle}>Tema Visual</Text>
-              <Text style={styles.settingSub} numberOfLines={1}>
-                Modo Claro / Adaptativo con el sistema
+              <Text style={styles.settingSub}>
+                Modo Claro / Adaptativo con el ...
               </Text>
             </View>
-            <View style={styles.themeChip}>
-              <Text style={styles.themeChipText}>Claro</Text>
+            <View style={styles.claroChip}>
+              <Text style={styles.claroChipText}>Claro</Text>
             </View>
             <Ionicons
               name="chevron-forward"
-              size={18}
-              color={colors.textSecondary}
-              style={{ marginLeft: 4 }}
+              size={16}
+              color={palette.neutral[400]}
             />
-          </TouchableOpacity>
-        </Card>
+          </Pressable>
+        </View>
 
-        {/* Tarjeta de Feedback */}
-        <Card variant="elevated" style={styles.feedbackCard}>
+        {/* Card de Feedback */}
+        <View style={styles.feedbackCard}>
           <View style={styles.feedbackHeader}>
-            <View style={styles.feedbackIconWrap}>
+            <View style={styles.feedbackIconBox}>
               <Ionicons
                 name="chatbubble-ellipses-outline"
-                size={18}
-                color="#3D32D1"
+                size={20}
+                color={colors.primary}
               />
             </View>
-            <Text style={styles.feedbackTitle}>
-              ¿Tienes sugerencias o un error?
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.feedbackTitle}>
+                ¿Tienes sugerencias o un error?
+              </Text>
+              <Text style={styles.feedbackSub}>
+                Ayúdanos a mejorar Stuhbit para toda la comunidad universitaria
+                compartiendo tus ideas de flujo de estudio.
+              </Text>
+            </View>
           </View>
 
-          <Text style={styles.feedbackText}>
-            Ayúdanos a mejorar Stuhbit para toda la comunidad universitaria
-            compartiendo tus ideas de flujo de estudio.
-          </Text>
-
-          <TouchableOpacity
+          <Pressable
             style={styles.feedbackBtn}
-            onPress={() => {}}
-            activeOpacity={0.85}
+            onPress={() => navigation.navigate("ContactoFeedback")}
           >
-            <Ionicons
-              name="paper-plane-outline"
-              size={15}
-              color={palette.white}
-            />
             <Text style={styles.feedbackBtnText}>Enviar Feedback</Text>
-          </TouchableOpacity>
-        </Card>
+            <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+          </Pressable>
+        </View>
 
-        {/* Botón Cerrar Sesión */}
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={cerrarSesion}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="log-out-outline" size={19} color="#C83E4D" />
-          <Text style={styles.logoutText}>Cerrar Sesión</Text>
-        </TouchableOpacity>
-
-        {/* Footer */}
-        <View style={styles.footer}>
-          <Text style={styles.footerVersion}>
+        {/* Footer de Versión */}
+        <View style={styles.versionFooter}>
+          <Text style={styles.versionText}>
             Stuhbit Mobile v2.4.0 (Build 82)
           </Text>
-          <Text style={styles.footerText}>
+          <Text style={styles.dedicationText}>
             Hecho con dedicación para estudiantes universitarios
           </Text>
         </View>
-      </View>
-    </ScreenLayout>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // Barra superior
-  topBar: {
+  root: { flex: 1, backgroundColor: colors.background },
+  container: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
+
+  headerRow: {
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
     alignItems: "center",
-    justifyContent: "center",
+    marginBottom: spacing.md,
   },
-  topTitle: {
-    ...typography.subtitle,
-    color: colors.textSecondary,
-    flex: 1,
-    marginLeft: spacing.sm,
-    fontWeight: "600",
-  },
-  topAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#9D95E5",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  // Contenedor general
-  screenContent: {
-    width: "100%",
-    maxWidth: 480,
-    alignSelf: "center",
-    paddingHorizontal: 4,
-    paddingTop: 6,
-    paddingBottom: 24,
-  },
-
-  // Título principal "Mi Perfil"
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  pageTitle: {
-    ...typography.title,
-    fontSize: 22,
+  sectionTitle: {
+    fontSize: fontSize.md,
+    fontWeight: "800",
     color: colors.text,
   },
-  pageSubtitle: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  logoutIconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#FDECEF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  sectionSub: { fontSize: 11, color: colors.textSecondary },
 
-  // Tarjeta principal de perfil
   profileCard: {
+    backgroundColor: colors.surface,
+    padding: 20,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: "center",
-    paddingVertical: 24,
-    paddingHorizontal: 20,
-    borderRadius: 22,
-    marginBottom: 18,
-  },
-  avatarWrap: {
     marginBottom: 14,
   },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: "#3D32D1",
+  avatarContainer: { position: "relative", marginBottom: 12 },
+  avatarCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarText: {
-    ...typography.title,
-    fontSize: 24,
-    color: colors.textInverted,
-    fontWeight: "700",
-  },
-  avatarBadge: {
+  avatarText: { fontSize: fontSize.md, fontWeight: "800", color: "#FFFFFF" },
+  degreeBadge: {
     position: "absolute",
-    right: -2,
     bottom: -2,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: "#0B6E4F",
-    borderWidth: 2.5,
-    borderColor: palette.white,
+    right: -2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#059669",
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 2,
+    borderColor: colors.surface,
   },
-  name: {
-    ...typography.title,
-    fontSize: 20,
-    color: colors.text,
-  },
-  career: {
-    ...typography.bodySmall,
+
+  userName: { fontSize: fontSize.md, fontWeight: "800", color: colors.text },
+  userEmail: { fontSize: 11, color: colors.textSecondary, marginTop: 2 },
+  userCareer: {
+    fontSize: fontSize.xs,
     color: colors.textSecondary,
     marginTop: 4,
   },
-  dot: {
-    color: colors.textSecondary,
-  },
-  cycle: {
-    color: "#3D32D1",
-    fontWeight: "700",
-  },
-  profileBadges: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    gap: 10,
-    marginTop: 16,
-  },
-  pillBadge: {
+  dotSeparator: { color: colors.border },
+  cycleText: { fontWeight: "700", color: colors.primary },
+
+  pillsRow: { flexDirection: "row", gap: 8, marginTop: 14 },
+  semesterPill: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 999,
     gap: 6,
+    backgroundColor: "#EEF2FF",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radius.full,
   },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: "#3D32D1",
+  blueDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.primary,
   },
-  flameIcon: {
-    fontSize: 12,
-  },
-  pillBadgeText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
+  semesterText: { fontSize: 11, fontWeight: "700", color: colors.primary },
 
-  // Tarjetas de estadísticas (compactas y centradas)
-  statsRow: {
+  streakPill: {
     flexDirection: "row",
-    justifyContent: "center",
-    width: "100%",
-    maxWidth: 340,
-    alignSelf: "center",
-    gap: 8,
-    marginBottom: 20,
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#FEF3C7",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radius.full,
   },
+  streakText: { fontSize: 11, fontWeight: "700", color: "#B45309" },
+
+  statsRow: { flexDirection: "row", gap: 10, marginBottom: 14 },
   statCard: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 6,
-    alignItems: "center",
-    justifyContent: "center",
+    backgroundColor: colors.surface,
+    padding: 14,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: "#E8EAF3",
-    shadowColor: "#1E1B4B",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    borderColor: colors.border,
+    alignItems: "center",
   },
-  statIcon: {
+  statIconBox: {
     width: 32,
     height: 32,
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 6,
+    marginBottom: 8,
   },
-  statValue: {
-    fontSize: 19,
-    lineHeight: 22,
-    fontWeight: "800",
-    fontVariant: ["tabular-nums"],
-    textAlign: "center",
-    marginBottom: 2,
-  },
-  statLabel: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: "600",
-    color: "#64748B",
-    textAlign: "center",
-  },
+  statValue: { fontSize: fontSize.sm, fontWeight: "800", color: colors.text },
+  statLabel: { fontSize: 10, color: colors.textSecondary, marginTop: 2 },
 
-  // Progreso del semestre
-  sectionCard: {
-    padding: 20,
-    borderRadius: 20,
-    marginBottom: 24,
+  progressCard: {
+    backgroundColor: colors.surface,
+    padding: 16,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 20,
   },
-  rowBetween: {
+  progressHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    marginBottom: 8,
   },
-  cardLabel: {
-    ...typography.cardLabel,
-    fontSize: 11,
-    letterSpacing: 0.6,
-    color: colors.textSecondary,
-    fontWeight: "700",
-  },
-  percentText: {
-    ...typography.cardLabel,
-    fontSize: 13,
-    color: "#3D32D1",
-    fontWeight: "700",
-  },
-  cardNote: {
-    ...typography.caption,
+  cardHeaderTitle: {
+    fontSize: 10,
+    fontWeight: "800",
     color: colors.textSecondary,
   },
-  progressDescription: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    lineHeight: 19,
+  progressPercentText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: colors.primary,
   },
-  weekRow: {
+
+  progressBarBg: {
+    height: 6,
+    backgroundColor: palette.neutral[100],
+    borderRadius: 3,
+    overflow: "hidden",
+    marginBottom: 10,
+  },
+  progressBarFill: {
+    height: "100%",
+    backgroundColor: "#06B6D4",
+    borderRadius: 3,
+  },
+
+  progressSubRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    marginBottom: 6,
   },
-  weekText: {
-    ...typography.caption,
-    color: colors.text,
-    fontWeight: "600",
+  progressSubTitle: { fontSize: 11, fontWeight: "700", color: colors.text },
+  progressRightSub: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    marginLeft: "auto",
+  },
+  progressFootnote: {
+    fontSize: 10,
+    color: colors.textSecondary,
+    lineHeight: 15,
   },
 
-  // Sección de Ajustes
-  sectionTitle: {
-    ...typography.cardLabel,
-    fontSize: 11,
-    letterSpacing: 0.8,
+  groupHeaderTitle: {
+    fontSize: 10,
+    fontWeight: "800",
     color: colors.textSecondary,
-    fontWeight: "700",
-    marginBottom: 12,
-    marginLeft: 4,
+    marginBottom: 10,
   },
-  settingsCard: {
-    paddingHorizontal: 18,
+
+  settingsGroup: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
     paddingVertical: 4,
-    borderRadius: 20,
-    marginBottom: 24,
+    marginBottom: 16,
   },
-  settingRow: {
+  settingItem: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 18,
-    gap: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  rowDivider: {
-    borderBottomWidth: 1,
-    borderBottomColor: "#F0F1F5",
-  },
-  settingIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+  settingIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
-  settingText: {
-    flex: 1,
-    paddingRight: 4,
-  },
+  settingContent: { flex: 1, marginLeft: 12 },
   settingTitle: {
-    ...typography.label,
-    fontSize: 15,
+    fontSize: fontSize.xs,
+    fontWeight: "700",
     color: colors.text,
-    fontWeight: "600",
   },
-  settingSub: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    marginTop: 3,
-  },
-  themeChip: {
-    backgroundColor: "#EEF0F6",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  themeChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.text,
+  settingSub: { fontSize: 10, color: colors.textSecondary, marginTop: 2 },
+  settingDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginHorizontal: 14,
   },
 
-  // Tarjeta de Feedback
+  claroChip: {
+    backgroundColor: palette.neutral[100],
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+    marginRight: 6,
+  },
+  claroChipText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: colors.textSecondary,
+  },
+
   feedbackCard: {
-    padding: 20,
-    borderRadius: 20,
-    marginBottom: 36,
+    backgroundColor: "#F0F5FF",
+    padding: 16,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: "#D6E4FF",
+    marginBottom: 16,
   },
-  feedbackHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 8,
-  },
-  feedbackIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: "#EDE9FE",
+  feedbackHeader: { flexDirection: "row", gap: 12, marginBottom: 14 },
+  feedbackIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
   },
   feedbackTitle: {
-    ...typography.subtitle,
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: fontSize.xs,
+    fontWeight: "800",
     color: colors.text,
-    flex: 1,
   },
-  feedbackText: {
-    ...typography.bodySmall,
+  feedbackSub: {
+    fontSize: 10,
     color: colors.textSecondary,
-    lineHeight: 19,
-    marginBottom: 18,
-  },
-  feedbackBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "center",
-    backgroundColor: "#3D32D1",
-    paddingVertical: 11,
-    paddingHorizontal: 22,
-    borderRadius: 12,
-    gap: 8,
-    shadowColor: "#3D32D1",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  feedbackBtnText: {
-    color: palette.white,
-    fontSize: 13.5,
-    fontWeight: "600",
-    letterSpacing: 0.2,
+    marginTop: 4,
+    lineHeight: 15,
   },
 
-  // Botón Cerrar Sesión
-  logoutBtn: {
+  feedbackBtn: {
+    height: 42,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
-    paddingVertical: 16,
-    borderRadius: 16,
-    backgroundColor: "#F9ECEE",
-    borderWidth: 1,
-    borderColor: "#F2D2D8",
-    marginTop: 8,
-    marginBottom: 28,
+    gap: 8,
+    backgroundColor: colors.primary,
+    borderRadius: 9999,
   },
-  logoutText: {
-    ...typography.label,
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#C83E4D",
+  feedbackBtnText: {
+    fontSize: fontSize.xs,
+    fontWeight: "700",
+    color: "#FFFFFF",
   },
 
-  // Footer
-  footer: {
-    alignItems: "center",
-    paddingBottom: 16,
-    gap: 4,
-  },
-  footerVersion: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    fontWeight: "700",
-  },
-  footerText: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    textAlign: "center",
-  },
+  versionFooter: { alignItems: "center", gap: 4, marginTop: 8 },
+  versionText: { fontSize: 10, fontWeight: "700", color: colors.textSecondary },
+  dedicationText: { fontSize: 10, color: colors.textSecondary },
 });

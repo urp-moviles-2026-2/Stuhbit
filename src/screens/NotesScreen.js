@@ -1,253 +1,201 @@
+// src/screens/NotesScreen.js
 import React, { useState } from "react";
-import { View, Text, ScrollView, StyleSheet, Pressable } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TextInput,
+  Pressable,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 
-import { colors, palette, spacing, fontSize, radius } from "../theme";
-import { ScreenLayout } from "../components/templates/ScreenLayout";
-import { AppHeader } from "../components/templates/AppHeader";
-import { SearchInput } from "../components/molecules/SearchInput";
-import { Chips } from "../components/molecules/Chips";
+import { colors, spacing, fontSize, radius } from "../theme";
+import { GlobalHeader } from "../components/organisms/GlobalHeader";
+import { StudyNoteCard } from "../components/organisms/StudyNoteCard";
 import { RecentNoteCard } from "../components/molecules/RecentNoteCard";
-import { NoteListItem } from "../components/organisms/NoteListItem";
-import { useSesion } from "../context/SesionContext";
 
-const FILTER_SUBJECTS = [
-  { id: "all", label: "Todos" },
-  { id: "moviles", label: "Sistemas Móviles", color: colors.primary },
-  { id: "db", label: "Base de Datos", color: palette.secondary[500] },
-  { id: "redes", label: "Redes", color: palette.tertiary[600] },
-];
-
-const RECENT_NOTES = [
-  {
-    id: "r1",
-    type: "pdf",
-    course: "Sistemas Móviles",
-    title: "Arquitectura BCE & Stat...",
-    meta: "8 páginas · 2.4 MB",
-    duration: "20m",
-  },
-  {
-    id: "r2",
-    type: "ocr",
-    course: "Base de Datos",
-    title: "Normalización (1FN...",
-    meta: "Texto extraído 95%",
-    duration: "15m",
-  },
-  {
-    id: "r3",
-    type: "markdown",
-    course: "Redes",
-    title: "Direccionamiento IPv6",
-    meta: "Markdown · 3 temas",
-    duration: "30m",
-  },
-];
-
-const ALL_NOTES = [
+const MOCK_NOTES = [
   {
     id: "n1",
-    type: "pdf",
-    course: "Sistemas Móviles",
-    subjectId: "moviles",
-    title: "Arquitectura BCE y State Machines",
-    lastModified: "Modificado hoy 11:45",
-    syncStatus: "Sincronizado en la nube",
-    tags: ["#ExamenParcial", "#UML", "#Patrones"],
+    course: "Sistemas Distribuidos",
+    title: "Consenso en Raft y Tolerancia a Fallos",
+    summary:
+      "Explicación del algoritmo Raft, roles de nodos (Leader, Follower, Candidate) y heartbeat.",
+    date: "Hoy, 10:30 AM",
+    formatBadge: "PDF",
+    aiBadge: "Resumen IA",
   },
   {
     id: "n2",
-    type: "ocr",
-    course: "Base de Datos",
-    subjectId: "db",
-    title: "Normalización Formas Normales (1FN - BCNF)",
-    lastModified: "Modificado hace 2 días",
-    syncStatus: "4 imágenes transcritas",
-    tags: ["#Teoria", "#SQL", "#Claves"],
+    course: "Calidad de Software",
+    title: "Métricas SQALE y Deuda Técnica",
+    summary:
+      "Análisis de mantenibilidad en SonarQube, reglas de evaluación e iteraciones V&V.",
+    date: "Ayer",
+    formatBadge: "Audio",
+    aiBadge: "Transcripción",
   },
   {
     id: "n3",
-    type: "markdown",
-    course: "Redes de Computadoras",
-    subjectId: "redes",
-    title: "Protocolos de Enlace y Direccionamiento IPv6",
-    lastModified: "Modificado 10 Nov",
-    syncStatus: "Laboratorio presencial",
-    tags: ["#Laboratorio", "#CiscoPacketTracer"],
-  },
-  {
-    id: "n4",
-    type: "ia",
-    course: "Sistemas Operativos",
-    subjectId: "all",
-    title: "Guía de Síntesis: Concurrencia y Sockets",
-    lastModified: "Modificado 8 Nov",
-    syncStatus: "18 Tarjetas nemotécnicas",
-    tags: ["#FlashcardsListas", "#Resumen"],
+    course: "Arquitectura Cloud",
+    title: "Patrones de Microservicios con Dapr",
+    summary:
+      "Service invocation, pub/sub con RabbitMQ y gestión de estado con Redis en Kubernetes.",
+    date: "28 Nov",
+    formatBadge: "Pizarra",
+    aiBadge: "OCR Flashcards",
   },
 ];
 
 export default function NotesScreen() {
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const { usuario } = useSesion();
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedSubject, setSelectedSubject] = useState("all");
+  const [query, setQuery] = useState("");
+  const [selectedTag, setSelectedTag] = useState("Todos");
 
-  const filteredNotes = ALL_NOTES.filter((note) => {
-    const matchesSubject =
-      selectedSubject === "all" || note.subjectId === selectedSubject;
+  const tags = [
+    "Todos",
+    "Sistemas Distribuidos",
+    "Calidad de Software",
+    "Arquitectura Cloud",
+  ];
+
+  const filteredNotes = MOCK_NOTES.filter((note) => {
     const matchesQuery =
-      note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      note.course.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesSubject && matchesQuery;
+      note.title.toLowerCase().includes(query.toLowerCase()) ||
+      note.course.toLowerCase().includes(query.toLowerCase());
+    const matchesTag = selectedTag === "Todos" || note.course === selectedTag;
+    return matchesQuery && matchesTag;
   });
 
   return (
-    <View style={styles.rootWrapper}>
-      <ScreenLayout
-        scrollable={true}
-        header={
-          <AppHeader
-            appName="Stuhbit"
-            currentScreenTitle="Apuntes"
-            userName={usuario?.nombre || "Mateo"}
-            streakDays={5}
-            onAvatarPress={() => navigation.navigate("ProfileMenu")}
-          />
-        }
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" translucent backgroundColor="transparent" />
+      <GlobalHeader />
+
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
       >
-        {/* Cabecera contextual */}
-        <View style={styles.titleSection}>
-          <View>
-            <Text style={styles.title}>Mis Apuntes</Text>
-            <View style={styles.syncRow}>
-              <View style={styles.syncDot} />
-              <Text style={styles.syncText}>12 documentos sincronizados</Text>
-            </View>
-          </View>
+        <Text style={styles.headerTitle}>Apuntes de Estudio</Text>
+        <Text style={styles.headerSub}>
+          Organiza, resume y genera tarjetas de repaso automáticamente
+        </Text>
 
-          <View style={styles.headerIconsRow}>
-            <Pressable style={styles.iconCircleBtn}>
+        {/* Buscador de Apuntes */}
+        <View style={styles.searchBar}>
+          <Ionicons
+            name="search-outline"
+            size={18}
+            color={colors.textSecondary}
+          />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Buscar por tema, curso o palabras clave..."
+            value={query}
+            onChangeText={setQuery}
+            placeholderTextColor={colors.textSecondary}
+          />
+          {query.length > 0 && (
+            <Pressable onPress={() => setQuery("")}>
               <Ionicons
-                name="options-outline"
+                name="close-circle"
                 size={18}
-                color={palette.neutral[700]}
+                color={colors.textSecondary}
               />
             </Pressable>
-            <Pressable
-              style={styles.iconCircleBtn}
-              onPress={() => navigation.navigate("SubirApunte")}
-            >
-              <Ionicons
-                name="scan-outline"
-                size={18}
-                color={palette.neutral[700]}
-              />
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Buscador */}
-        <SearchInput
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder="Buscar por tema, curso o etiqueta..."
-          style={styles.searchSpacing}
-        />
-
-        {/* Filtros horizontales por materia */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsContainer}
-        >
-          {FILTER_SUBJECTS.map((sub) => (
-            <Chips
-              key={sub.id}
-              label={sub.label}
-              selected={selectedSubject === sub.id}
-              onPress={() => setSelectedSubject(sub.id)}
-              icon={
-                sub.color ? (
-                  <View
-                    style={[styles.chipDot, { backgroundColor: sub.color }]}
-                  />
-                ) : null
-              }
-            />
-          ))}
-        </ScrollView>
-
-        {/* Sección: Recientes */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Recientes</Text>
-          <Pressable>
-            <Text style={styles.sectionLink}>Ver todos (6)</Text>
-          </Pressable>
-        </View>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.recentCardsScroll}
-        >
-          {RECENT_NOTES.map((note) => (
-            <RecentNoteCard
-              key={note.id}
-              type={note.type}
-              course={note.course}
-              title={note.title}
-              meta={note.meta}
-              duration={note.duration}
-              onPress={() => {}}
-            />
-          ))}
-        </ScrollView>
-
-        {/* Sección: Todos los Apuntes */}
-        <View style={[styles.sectionHeaderRow, { marginTop: spacing.lg }]}>
-          <Text style={styles.sectionTitle}>Todos los Apuntes</Text>
-          <View style={styles.orderDropdown}>
-            <Text style={styles.orderLabel}>Orden:</Text>
-            <Text style={styles.orderValue}>Recientes</Text>
-            <Ionicons name="chevron-down" size={14} color={colors.primary} />
-          </View>
-        </View>
-
-        <View style={styles.notesListContainer}>
-          {filteredNotes.length === 0 ? (
-            <Text style={styles.emptyText}>
-              No se encontraron apuntes con ese filtro.
-            </Text>
-          ) : (
-            filteredNotes.map((note) => (
-              <NoteListItem
-                key={note.id}
-                type={note.type}
-                course={note.course}
-                title={note.title}
-                lastModified={note.lastModified}
-                syncStatus={note.syncStatus}
-                tags={note.tags}
-                onPress={() => {}}
-                onMenuPress={() => {}}
-              />
-            ))
           )}
         </View>
-      </ScreenLayout>
 
-      {/* Botón Flotante (FAB) para Nuevo Apunte */}
+        {/* Chips de Categorías totalmente redondeados (Pill Style) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.tagsRow}
+        >
+          {tags.map((tag) => {
+            const isSelected = selectedTag === tag;
+            return (
+              <Pressable
+                key={tag}
+                onPress={() => setSelectedTag(tag)}
+                style={[
+                  styles.roundedTagChip,
+                  isSelected && styles.activeTagChip,
+                ]}
+              >
+                <Text
+                  style={[styles.tagText, isSelected && styles.activeTagText]}
+                >
+                  {tag}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {/* Renderizado condicional de estado vacío o lista de tarjetas */}
+        {filteredNotes.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons
+              name="document-text-outline"
+              size={56}
+              color={colors.textSecondary}
+            />
+            <Text style={styles.emptyTitle}>No hay apuntes encontrados</Text>
+            <Text style={styles.emptySub}>
+              Sube tus lecturas o escanea una pizarra para comenzar a generar
+              tarjetas de repaso.
+            </Text>
+          </View>
+        ) : (
+          <>
+            {/* Sección 1: ÚLTIMA LECTURA */}
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Última Lectura</Text>
+              <RecentNoteCard
+                course={filteredNotes[0].course}
+                title={filteredNotes[0].title}
+                summary={filteredNotes[0].summary}
+                date={filteredNotes[0].date}
+                onPress={() => {}}
+              />
+            </View>
+
+            {/* Sección 2: TODOS LOS APUNTES */}
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Todos los Apuntes</Text>
+              {filteredNotes.map((note) => (
+                <StudyNoteCard
+                  key={note.id}
+                  course={note.course}
+                  title={note.title}
+                  summary={note.summary}
+                  date={note.date}
+                  formatBadge={note.formatBadge}
+                  aiBadge={note.aiBadge}
+                  onStudy={() =>
+                    navigation.navigate("EnfoqueTab", { id: note.id })
+                  }
+                  onPressCard={() => {}}
+                />
+              ))}
+            </View>
+          </>
+        )}
+      </ScrollView>
+
+      {/* Botón Flotante (FAB) estilo Cápsula totalmente redondeado */}
       <Pressable
-        style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
+        style={styles.roundedFab}
         onPress={() => navigation.navigate("SubirApunte")}
-        accessibilityRole="button"
-        accessibilityLabel="Nuevo Apunte"
       >
-        <Ionicons name="add" size={20} color={palette.white} />
+        <Ionicons name="add" size={24} color="#FFFFFF" />
         <Text style={styles.fabText}>Nuevo Apunte</Text>
       </Pressable>
     </View>
@@ -255,136 +203,96 @@ export default function NotesScreen() {
 }
 
 const styles = StyleSheet.create({
-  rootWrapper: {
-    flex: 1,
-    position: "relative",
+  root: { flex: 1, backgroundColor: colors.background },
+  container: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: 110,
+    paddingTop: spacing.sm,
   },
-  titleSection: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: spacing.xs || 4,
-    marginBottom: spacing.xs || 8,
-  },
-  title: {
-    fontSize: fontSize.xl || 22,
+  headerTitle: {
+    fontSize: fontSize.md,
     fontWeight: "800",
     color: colors.text,
   },
-  syncRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 2,
-  },
-  syncDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: palette.secondary[500],
-  },
-  syncText: {
-    fontSize: 11,
+  headerSub: {
+    fontSize: fontSize.xs,
     color: colors.textSecondary,
-    fontWeight: "500",
+    marginBottom: 14,
   },
-  headerIconsRow: {
+  searchBar: {
     flexDirection: "row",
-    gap: 8,
-  },
-  iconCircleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: palette.white,
+    alignItems: "center",
+    backgroundColor: colors.surface,
+    paddingHorizontal: 12,
+    height: 44,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: palette.neutral[200],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  searchSpacing: {
-    marginVertical: spacing.xs || 8,
-  },
-  chipsContainer: {
+    borderColor: colors.border,
     gap: 8,
-    paddingVertical: spacing.xs || 4,
-    marginBottom: spacing.sm || 10,
   },
-  chipDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+  searchInput: { flex: 1, fontSize: fontSize.xs, color: colors.text },
+
+  tagsRow: { marginVertical: 14, flexGrow: 0 },
+
+  // Chip con bordes cápsula 9999px
+  roundedTagChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 9999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginRight: 8,
   },
-  sectionHeaderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: spacing.xs || 8,
-    marginBottom: spacing.sm || 10,
+  activeTagChip: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
+  tagText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.textSecondary,
+  },
+  activeTagText: {
+    color: "#FFFFFF",
+    fontWeight: "700",
+  },
+
+  section: { marginTop: 14, gap: 10 },
   sectionTitle: {
-    fontSize: fontSize.sm || 15,
+    fontSize: fontSize.sm,
     fontWeight: "700",
     color: colors.text,
   },
-  sectionLink: {
-    fontSize: fontSize.xs || 12,
-    color: colors.primary,
-    fontWeight: "600",
-  },
-  orderDropdown: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  orderLabel: {
-    fontSize: fontSize.xs || 12,
-    color: colors.textSecondary,
-  },
-  orderValue: {
-    fontSize: fontSize.xs || 12,
-    color: colors.primary,
-    fontWeight: "700",
-  },
-  recentCardsScroll: {
-    gap: 12,
-    paddingBottom: 4,
-  },
-  notesListContainer: {
-    marginTop: spacing.xs || 4,
-    paddingBottom: 80,
-  },
-  emptyText: {
-    fontSize: fontSize.sm || 14,
+  emptyContainer: { alignItems: "center", paddingVertical: 50, gap: 8 },
+  emptyTitle: { fontSize: fontSize.xs, fontWeight: "700", color: colors.text },
+  emptySub: {
+    fontSize: 11,
     color: colors.textSecondary,
     textAlign: "center",
-    marginTop: 20,
+    paddingHorizontal: 20,
   },
-  fab: {
+
+  roundedFab: {
     position: "absolute",
     bottom: 24,
-    right: 16,
-    backgroundColor: colors.primary,
+    right: 20,
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: radius.full || 9999,
     gap: 6,
-    shadowColor: palette.black,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 9999,
+    elevation: 6,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.35,
     shadowRadius: 8,
-    elevation: 4,
-    zIndex: 99,
-  },
-  fabPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.97 }],
   },
   fabText: {
-    color: palette.white,
+    color: "#FFFFFF",
     fontWeight: "700",
-    fontSize: fontSize.sm || 14,
+    fontSize: fontSize.xs,
   },
 });
