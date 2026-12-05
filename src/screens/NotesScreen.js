@@ -1,201 +1,372 @@
 // src/screens/NotesScreen.js
-import React, { useState } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
-  TextInput,
   Pressable,
+  TextInput,
+  ScrollView,
+  ActivityIndicator,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 
-import { colors, spacing, fontSize, radius } from "../theme";
-import { GlobalHeader } from "../components/organisms/GlobalHeader";
-import { StudyNoteCard } from "../components/organisms/StudyNoteCard";
-import { RecentNoteCard } from "../components/molecules/RecentNoteCard";
-
-const MOCK_NOTES = [
-  {
-    id: "n1",
-    course: "Sistemas Distribuidos",
-    title: "Consenso en Raft y Tolerancia a Fallos",
-    summary:
-      "Explicación del algoritmo Raft, roles de nodos (Leader, Follower, Candidate) y heartbeat.",
-    date: "Hoy, 10:30 AM",
-    formatBadge: "PDF",
-    aiBadge: "Resumen IA",
-  },
-  {
-    id: "n2",
-    course: "Calidad de Software",
-    title: "Métricas SQALE y Deuda Técnica",
-    summary:
-      "Análisis de mantenibilidad en SonarQube, reglas de evaluación e iteraciones V&V.",
-    date: "Ayer",
-    formatBadge: "Audio",
-    aiBadge: "Transcripción",
-  },
-  {
-    id: "n3",
-    course: "Arquitectura Cloud",
-    title: "Patrones de Microservicios con Dapr",
-    summary:
-      "Service invocation, pub/sub con RabbitMQ y gestión de estado con Redis en Kubernetes.",
-    date: "28 Nov",
-    formatBadge: "Pizarra",
-    aiBadge: "OCR Flashcards",
-  },
-];
+import { fetchMisApuntes, fetchCursosFiltro } from "../services/notesApi.js";
+import { useSesion } from "../context/SesionContext.js";
+import { colors, palette, spacing, fontSize, radius } from "../theme";
+import { ScreenLayout } from "../components/templates/ScreenLayout.js";
+import { AppHeader } from "../components/templates/AppHeader.js";
 
 export default function NotesScreen() {
-  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
+  const { usuario } = useSesion();
 
-  const [query, setQuery] = useState("");
-  const [selectedTag, setSelectedTag] = useState("Todos");
+  // Estados locales
+  const [apuntes, setApuntes] = useState([]);
+  const [cursos, setCursos] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [busqueda, setBusqueda] = useState("");
+  const [cursoFiltro, setCursoFiltro] = useState("Todos");
 
-  const tags = [
-    "Todos",
-    "Sistemas Distribuidos",
-    "Calidad de Software",
-    "Arquitectura Cloud",
-  ];
+  // 🔄 useFocusEffect asegura que los apuntes se recarguen al regresar de UploadNoteModal o NoteDetailScreen
+  useFocusEffect(
+    useCallback(() => {
+      let isMounted = true;
 
-  const filteredNotes = MOCK_NOTES.filter((note) => {
-    const matchesQuery =
-      note.title.toLowerCase().includes(query.toLowerCase()) ||
-      note.course.toLowerCase().includes(query.toLowerCase());
-    const matchesTag = selectedTag === "Todos" || note.course === selectedTag;
-    return matchesQuery && matchesTag;
-  });
+      const cargarDatos = async () => {
+        try {
+          setCargando(true);
+          const [apuntesData, cursosData] = await Promise.all([
+            fetchMisApuntes(),
+            fetchCursosFiltro(),
+          ]);
+          if (isMounted) {
+            setApuntes(apuntesData);
+            setCursos(cursosData);
+          }
+        } catch (err) {
+          console.error("Error cargando pantalla de apuntes:", err);
+        } finally {
+          if (isMounted) setCargando(false);
+        }
+      };
+
+      cargarDatos();
+
+      return () => {
+        isMounted = false;
+      };
+    }, []),
+  );
+
+  // Píldoras de cursos dinámicos traídos desde la tabla 'courses' + opción "Todos"
+  const opcionesFiltro = useMemo(() => {
+    return ["Todos", ...cursos.map((c) => c.name)];
+  }, [cursos]);
+
+  // Filtrado por búsqueda en texto y por curso seleccionado
+  const apuntesFiltrados = useMemo(() => {
+    return apuntes.filter((item) => {
+      const nombreCurso = item.courses?.name || item.course || "";
+      const coincideCurso =
+        cursoFiltro === "Todos" || nombreCurso === cursoFiltro;
+
+      const texto = busqueda.toLowerCase();
+      const coincideTexto =
+        !texto ||
+        (item.title && item.title.toLowerCase().includes(texto)) ||
+        nombreCurso.toLowerCase().includes(texto) ||
+        (item.content && item.content.toLowerCase().includes(texto));
+
+      return coincideCurso && coincideTexto;
+    });
+  }, [apuntes, cursoFiltro, busqueda]);
+
+  // Apunte de Última Lectura (primer elemento)
+  const ultimaLectura = useMemo(() => {
+    return apuntes.length > 0 ? apuntes[0] : null;
+  }, [apuntes]);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <StatusBar style="dark" translucent backgroundColor="transparent" />
-      <GlobalHeader />
-
-      <ScrollView
-        contentContainerStyle={styles.container}
-        showsVerticalScrollIndicator={false}
+    <View style={styles.rootWrapper}>
+      <ScreenLayout
+        scrollable={true}
+        header={
+          <AppHeader
+            appName="Stuhbit"
+            currentScreenTitle="Apuntes Académicos"
+            userName={usuario?.nombre || "Estudiante"}
+            onChatPress={() => navigation.navigate("Chat")}
+            onAvatarPress={() => navigation.navigate("ProfileMenu")}
+          />
+        }
       >
-        <Text style={styles.headerTitle}>Apuntes de Estudio</Text>
-        <Text style={styles.headerSub}>
-          Organiza, resume y genera tarjetas de repaso automáticamente
-        </Text>
-
-        {/* Buscador de Apuntes */}
-        <View style={styles.searchBar}>
+        {/* 1. Input de Búsqueda */}
+        <View style={styles.searchBox}>
           <Ionicons
             name="search-outline"
-            size={18}
-            color={colors.textSecondary}
+            size={20}
+            color={palette.neutral?.[400] || "#94A3B8"}
           />
           <TextInput
             style={styles.searchInput}
             placeholder="Buscar por tema, curso o palabras clave..."
-            value={query}
-            onChangeText={setQuery}
-            placeholderTextColor={colors.textSecondary}
+            placeholderTextColor={palette.neutral?.[400] || "#94A3B8"}
+            value={busqueda}
+            onChangeText={setBusqueda}
           />
-          {query.length > 0 && (
-            <Pressable onPress={() => setQuery("")}>
+          {busqueda.length > 0 && (
+            <Pressable onPress={() => setBusqueda("")}>
               <Ionicons
                 name="close-circle"
                 size={18}
-                color={colors.textSecondary}
+                color={palette.neutral?.[400] || "#94A3B8"}
               />
             </Pressable>
           )}
         </View>
 
-        {/* Chips de Categorías totalmente redondeados (Pill Style) */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.tagsRow}
-        >
-          {tags.map((tag) => {
-            const isSelected = selectedTag === tag;
-            return (
-              <Pressable
-                key={tag}
-                onPress={() => setSelectedTag(tag)}
-                style={[
-                  styles.roundedTagChip,
-                  isSelected && styles.activeTagChip,
-                ]}
-              >
-                <Text
-                  style={[styles.tagText, isSelected && styles.activeTagText]}
+        {/* 2. Filtros Píldora de Cursos desde Supabase */}
+        <View style={styles.filtersWrapper}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filtersScroll}
+          >
+            {opcionesFiltro.map((nombreCurso) => {
+              const isActive = cursoFiltro === nombreCurso;
+              return (
+                <Pressable
+                  key={nombreCurso}
+                  style={[
+                    styles.filterPill,
+                    isActive && styles.activeFilterPill,
+                  ]}
+                  onPress={() => setCursoFiltro(nombreCurso)}
                 >
-                  {tag}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+                  <Text
+                    style={[
+                      styles.filterPillText,
+                      isActive && styles.activeFilterPillText,
+                    ]}
+                  >
+                    {nombreCurso}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
 
-        {/* Renderizado condicional de estado vacío o lista de tarjetas */}
-        {filteredNotes.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Ionicons
-              name="document-text-outline"
-              size={56}
-              color={colors.textSecondary}
-            />
-            <Text style={styles.emptyTitle}>No hay apuntes encontrados</Text>
-            <Text style={styles.emptySub}>
-              Sube tus lecturas o escanea una pizarra para comenzar a generar
-              tarjetas de repaso.
-            </Text>
-          </View>
+        {cargando ? (
+          <ActivityIndicator
+            size="large"
+            color={colors.primary}
+            style={{ marginVertical: 30 }}
+          />
         ) : (
           <>
-            {/* Sección 1: ÚLTIMA LECTURA */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Última Lectura</Text>
-              <RecentNoteCard
-                course={filteredNotes[0].course}
-                title={filteredNotes[0].title}
-                summary={filteredNotes[0].summary}
-                date={filteredNotes[0].date}
-                onPress={() => {}}
-              />
-            </View>
-
-            {/* Sección 2: TODOS LOS APUNTES */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Todos los Apuntes</Text>
-              {filteredNotes.map((note) => (
-                <StudyNoteCard
-                  key={note.id}
-                  course={note.course}
-                  title={note.title}
-                  summary={note.summary}
-                  date={note.date}
-                  formatBadge={note.formatBadge}
-                  aiBadge={note.aiBadge}
-                  onStudy={() =>
-                    navigation.navigate("EnfoqueTab", { id: note.id })
+            {/* 3. Sección Última Lectura */}
+            {ultimaLectura && cursoFiltro === "Todos" && !busqueda && (
+              <View style={styles.sectionContainer}>
+                <Text style={styles.sectionTitle}>Última Lectura</Text>
+                <Pressable
+                  style={styles.ultimaLecturaCard}
+                  onPress={() =>
+                    navigation.navigate("DetalleApunte", {
+                      id: ultimaLectura.id,
+                    })
                   }
-                  onPressCard={() => {}}
-                />
-              ))}
+                >
+                  <View style={styles.lecturaThumbnailBox}>
+                    <Ionicons
+                      name="document-text-outline"
+                      size={40}
+                      color={palette.neutral?.[300] || "#CBD5E1"}
+                    />
+                    <View style={styles.pdfBadgeTop}>
+                      <Ionicons
+                        name="document-outline"
+                        size={12}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.pdfBadgeText}>
+                        {ultimaLectura.file_type || "NOTA"}
+                      </Text>
+                    </View>
+
+                    <View style={styles.timeBadgeBottom}>
+                      <Ionicons
+                        name="time-outline"
+                        size={12}
+                        color={palette.white}
+                      />
+                      <Text style={styles.timeBadgeText}>
+                        {ultimaLectura.read_time || "Reciente"}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.lecturaContent}>
+                    <Text style={styles.lecturaCourseCode}>
+                      {(
+                        ultimaLectura.courses?.name ||
+                        ultimaLectura.course ||
+                        "ASIGNATURA"
+                      ).toUpperCase()}
+                    </Text>
+                    <Text style={styles.lecturaTitle} numberOfLines={2}>
+                      {ultimaLectura.title}
+                    </Text>
+
+                    <View style={styles.lecturaFooter}>
+                      <Text style={styles.lecturaMetaText}>
+                        {ultimaLectura.content
+                          ? `${ultimaLectura.content.length} caracteres`
+                          : "Sin contenido"}
+                      </Text>
+                      <Ionicons
+                        name="bookmark-outline"
+                        size={18}
+                        color={palette.neutral?.[600] || "#475569"}
+                      />
+                    </View>
+                  </View>
+                </Pressable>
+              </View>
+            )}
+
+            {/* 4. Lista de Todos los Apuntes */}
+            <View style={styles.sectionContainer}>
+              <Text style={styles.sectionTitle}>Todos los Apuntes</Text>
+
+              {apuntesFiltrados.length === 0 ? (
+                <View style={styles.emptyCard}>
+                  <Ionicons
+                    name="folder-open-outline"
+                    size={36}
+                    color={palette.neutral?.[400] || "#94A3B8"}
+                  />
+                  <Text style={styles.emptyText}>
+                    No se encontraron apuntes registrados.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.notesList}>
+                  {apuntesFiltrados.map((item) => {
+                    const cursoNombre =
+                      item.courses?.name || item.course || "General";
+                    const formato = item.file_type || "NOTA";
+
+                    return (
+                      <View key={item.id} style={styles.apunteCard}>
+                        {/* Borde lateral violeta */}
+                        <View style={styles.leftAccentBorder} />
+
+                        <Pressable
+                          style={styles.cardInnerContent}
+                          onPress={() =>
+                            navigation.navigate("DetalleApunte", {
+                              id: item.id,
+                            })
+                          }
+                        >
+                          {/* Top Badges & Menú */}
+                          <View style={styles.cardHeaderRow}>
+                            <View style={styles.badgesGroup}>
+                              <View style={styles.coursePillBadge}>
+                                <Text style={styles.coursePillBadgeText}>
+                                  {cursoNombre}
+                                </Text>
+                              </View>
+                              <View style={styles.filePillBadge}>
+                                <Ionicons
+                                  name="document-outline"
+                                  size={12}
+                                  color={palette.neutral?.[600] || "#475569"}
+                                />
+                                <Text style={styles.filePillBadgeText}>
+                                  {formato}
+                                </Text>
+                              </View>
+                            </View>
+
+                            <Ionicons
+                              name="ellipsis-vertical"
+                              size={18}
+                              color={palette.neutral?.[600] || "#475569"}
+                            />
+                          </View>
+
+                          {/* Título de la Nota */}
+                          <Text style={styles.apunteTitle}>{item.title}</Text>
+
+                          {/* Caja de Contenido / Resumen */}
+                          <View style={styles.aiResumenBox}>
+                            <View style={styles.aiHeaderRow}>
+                              <Ionicons
+                                name="checkmark-circle-outline"
+                                size={16}
+                                color="#10B981"
+                              />
+                              <Text style={styles.aiHeaderTitle}>
+                                Contenido Guardado
+                              </Text>
+                            </View>
+                            <Text style={styles.aiSubtitle} numberOfLines={2}>
+                              {item.content || "Sin contenido adicional."}
+                            </Text>
+                          </View>
+
+                          {/* Botones de Acción */}
+                          <View style={styles.actionsRow}>
+                            <Pressable
+                              style={({ pressed }) => [
+                                styles.btnEstudiar,
+                                pressed && styles.btnPressed,
+                              ]}
+                              onPress={() =>
+                                navigation.navigate("DetalleApunte", {
+                                  id: item.id,
+                                })
+                              }
+                            >
+                              <Ionicons
+                                name="play-circle-outline"
+                                size={18}
+                                color={palette.white}
+                              />
+                              <Text style={styles.btnEstudiarText}>
+                                Estudiar con este apunte
+                              </Text>
+                            </Pressable>
+
+                            <Pressable style={styles.circleActionBtn}>
+                              <Ionicons
+                                name="share-social-outline"
+                                size={18}
+                                color={colors.primary}
+                              />
+                            </Pressable>
+                          </View>
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
             </View>
           </>
         )}
-      </ScrollView>
+      </ScreenLayout>
 
-      {/* Botón Flotante (FAB) estilo Cápsula totalmente redondeado */}
+      {/* Botón Flotante (FAB) de Nuevo Apunte */}
       <Pressable
-        style={styles.roundedFab}
+        style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
         onPress={() => navigation.navigate("SubirApunte")}
       >
-        <Ionicons name="add" size={24} color="#FFFFFF" />
+        <Ionicons name="add" size={22} color={palette.white} />
         <Text style={styles.fabText}>Nuevo Apunte</Text>
       </Pressable>
     </View>
@@ -203,96 +374,297 @@ export default function NotesScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  container: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: 110,
-    paddingTop: spacing.sm,
+  rootWrapper: {
+    flex: 1,
+    position: "relative",
   },
-  headerTitle: {
-    fontSize: fontSize.md,
-    fontWeight: "800",
-    color: colors.text,
-  },
-  headerSub: {
-    fontSize: fontSize.xs,
-    color: colors.textSecondary,
-    marginBottom: 14,
-  },
-  searchBar: {
+  searchBox: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.surface,
-    paddingHorizontal: 12,
-    height: 44,
-    borderRadius: radius.md,
+    backgroundColor: colors.surface || palette.white,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.border || "#E2E8F0",
+    borderRadius: radius.lg ?? 16,
+    paddingHorizontal: 14,
+    height: 48,
+    marginTop: spacing.xs ?? 6,
+    marginBottom: 12,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: fontSize.xs ?? 13,
+    color: colors.text || "#0F172A",
+    marginLeft: 8,
+  },
+  filtersWrapper: {
+    height: 38,
+    marginBottom: spacing.md ?? 16,
+  },
+  filtersScroll: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
   },
-  searchInput: { flex: 1, fontSize: fontSize.xs, color: colors.text },
-
-  tagsRow: { marginVertical: 14, flexGrow: 0 },
-
-  // Chip con bordes cápsula 9999px
-  roundedTagChip: {
+  filterPill: {
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 9999,
-    backgroundColor: colors.surface,
+    borderRadius: radius.full ?? 20,
     borderWidth: 1,
-    borderColor: colors.border,
-    marginRight: 8,
+    borderColor: colors.border || "#E2E8F0",
+    backgroundColor: colors.surface || palette.white,
   },
-  activeTagChip: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+  activeFilterPill: {
+    backgroundColor: colors.primary || "#4F46E5",
+    borderColor: colors.primary || "#4F46E5",
   },
-  tagText: {
+  filterPillText: {
+    fontSize: fontSize.xs ?? 12,
+    fontWeight: "700",
+    color: palette.neutral?.[700] || "#334155",
+  },
+  activeFilterPillText: {
+    color: palette.white,
+  },
+  sectionContainer: {
+    marginBottom: 20,
+  },
+  sectionTitle: {
+    fontSize: fontSize.md ?? 16,
+    fontWeight: "800",
+    color: colors.text || "#0F172A",
+    marginBottom: 12,
+  },
+  ultimaLecturaCard: {
+    backgroundColor: colors.surface || palette.white,
+    borderRadius: radius.xl ?? 20,
+    borderWidth: 1,
+    borderColor: colors.border || "#E2E8F0",
+    padding: 12,
+    flexDirection: "row",
+    gap: 12,
+    maxWidth: 320,
+  },
+  lecturaThumbnailBox: {
+    width: 130,
+    height: 120,
+    backgroundColor: "#F8FAFC",
+    borderRadius: radius.md ?? 12,
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+  },
+  pdfBadgeTop: {
+    position: "absolute",
+    top: 8,
+    left: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: palette.white,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  pdfBadgeText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: colors.primary,
+  },
+  timeBadgeBottom: {
+    position: "absolute",
+    bottom: 8,
+    right: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "rgba(15, 23, 42, 0.75)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  timeBadgeText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: palette.white,
+  },
+  lecturaContent: {
+    flex: 1,
+    justifyContent: "space-between",
+  },
+  lecturaCourseCode: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: colors.primary,
+  },
+  lecturaTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: colors.text || "#0F172A",
+  },
+  lecturaFooter: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  lecturaMetaText: {
+    fontSize: 11,
+    color: colors.textSecondary || "#64748B",
+  },
+  notesList: {
+    gap: 16,
+    paddingBottom: 90,
+  },
+  apunteCard: {
+    backgroundColor: colors.surface || palette.white,
+    borderRadius: radius.xl ?? 20,
+    borderWidth: 1,
+    borderColor: colors.border || "#E2E8F0",
+    position: "relative",
+    overflow: "hidden",
+  },
+  leftAccentBorder: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 6,
+    backgroundColor: colors.primary || "#4F46E5",
+  },
+  cardInnerContent: {
+    padding: 16,
+    paddingLeft: 20,
+    gap: 10,
+  },
+  cardHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  badgesGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  coursePillBadge: {
+    backgroundColor: "#EEF2FF",
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 14,
+  },
+  coursePillBadgeText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.primary || "#4F46E5",
+  },
+  filePillBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F1F5F9",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 14,
+    gap: 4,
+  },
+  filePillBadgeText: {
     fontSize: 11,
     fontWeight: "600",
-    color: colors.textSecondary,
+    color: palette.neutral?.[600] || "#475569",
   },
-  activeTagText: {
-    color: "#FFFFFF",
-    fontWeight: "700",
+  apunteTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: colors.text || "#0F172A",
   },
-
-  section: { marginTop: 14, gap: 10 },
-  sectionTitle: {
-    fontSize: fontSize.sm,
-    fontWeight: "700",
-    color: colors.text,
+  aiResumenBox: {
+    backgroundColor: "#F8FAFC",
+    borderRadius: radius.md ?? 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#F1F5F9",
+    gap: 4,
   },
-  emptyContainer: { alignItems: "center", paddingVertical: 50, gap: 8 },
-  emptyTitle: { fontSize: fontSize.xs, fontWeight: "700", color: colors.text },
-  emptySub: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    textAlign: "center",
-    paddingHorizontal: 20,
-  },
-
-  roundedFab: {
-    position: "absolute",
-    bottom: 24,
-    right: 20,
+  aiHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderRadius: 9999,
-    elevation: 6,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
+  },
+  aiHeaderTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#059669",
+  },
+  aiSubtitle: {
+    fontSize: 11,
+    color: colors.textSecondary || "#64748B",
+    marginBottom: 4,
+  },
+  actionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 4,
+  },
+  btnEstudiar: {
+    flex: 1,
+    backgroundColor: colors.primary || "#4F46E5",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 12,
+    borderRadius: radius.lg ?? 16,
+    gap: 8,
+  },
+  btnPressed: {
+    opacity: 0.85,
+  },
+  btnEstudiarText: {
+    color: palette.white,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  circleActionBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "#EEF2FF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyCard: {
+    backgroundColor: colors.surface || palette.white,
+    borderRadius: radius.md ?? 12,
+    padding: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: colors.border || "#E2E8F0",
+    gap: 8,
+  },
+  emptyText: {
+    fontSize: fontSize.xs ?? 12,
+    color: colors.textSecondary || "#64748B",
+  },
+  fab: {
+    position: "absolute",
+    bottom: 24,
+    right: 16,
+    backgroundColor: colors.primary || "#4F46E5",
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+    borderRadius: radius.full || 9999,
+    gap: 6,
+    elevation: 4,
+    zIndex: 99,
+  },
+  fabPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.97 }],
   },
   fabText: {
-    color: "#FFFFFF",
+    color: palette.white,
     fontWeight: "700",
-    fontSize: fontSize.xs,
+    fontSize: fontSize.sm ?? 14,
   },
 });

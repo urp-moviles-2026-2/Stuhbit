@@ -7,15 +7,22 @@ import {
   Pressable,
   TouchableWithoutFeedback,
   Alert,
+  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { colors, palette, radius, spacing, fontSize } from "../theme";
 import { useSesion } from "../context/SesionContext";
+import { useCerrarSesion } from "../hooks/useCerrarSesion";
+
+import { captureException, captureMessage } from "../utils/sentry.js";
 
 export default function ProfileMenuModal() {
   const navigation = useNavigation();
-  const { usuario, cerrarSesion } = useSesion();
+  const { usuario } = useSesion();
+
+  // usnado el hook cerrarSesion del contexto de sesión
+  const cerrarSesion = useCerrarSesion();
 
   const nombreUsuario = usuario?.nombre || "Francisco Requena";
   const correoUsuario = usuario?.correo || "francisco.requena@urp.edu.pe";
@@ -25,24 +32,41 @@ export default function ProfileMenuModal() {
     navigation.navigate(screenName);
   };
 
+  const ejecutarCierreSesion = async () => {
+    try {
+      await cerrarSesion();
+    } catch (error) {
+      captureException(error, {
+        tags: { action: "cerrar_sesion_profile_menu_modal" },
+      });
+      console.error("Error al cerrar sesión:", error);
+    }
+  };
+
   const handleCerrarSesion = () => {
-    Alert.alert(
-      "Cerrar Sesión",
-      "¿Estás seguro de que deseas salir de tu cuenta?",
-      [
-        { text: "Cancelar", style: "cancel" },
-        {
-          text: "Cerrar Sesión",
-          style: "destructive",
-          onPress: () => {
-            navigation.goBack();
-            if (cerrarSesion) {
-              cerrarSesion();
-            }
+    if (Platform.OS === "web") {
+      // En Web usamos confirm nativo del navegador
+      const confirmado = window.confirm(
+        "¿Estás seguro de que deseas salir de tu cuenta?",
+      );
+      if (confirmado) {
+        ejecutarCierreSesion();
+      }
+    } else {
+      // En iOS / Android usamos Alert de React Native
+      Alert.alert(
+        "Cerrar Sesión",
+        "¿Estás seguro de que deseas salir de tu cuenta?",
+        [
+          { text: "Cancelar", style: "cancel" },
+          {
+            text: "Cerrar Sesión",
+            style: "destructive",
+            onPress: ejecutarCierreSesion,
           },
-        },
-      ],
-    );
+        ],
+      );
+    }
   };
 
   return (
@@ -66,11 +90,6 @@ export default function ProfileMenuModal() {
               <Text style={styles.userName} numberOfLines={1}>
                 {nombreUsuario}
               </Text>
-
-              <View style={styles.streakBadge}>
-                <Ionicons name="flame" size={13} color="#D97706" />
-                <Text style={styles.streakText}>5 días</Text>
-              </View>
             </View>
             <Text style={styles.userEmail} numberOfLines={1}>
               {correoUsuario}

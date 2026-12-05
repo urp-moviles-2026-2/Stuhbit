@@ -1,16 +1,17 @@
+// src/components/templates/AppHeader.js
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, palette, radius, spacing, fontSize } from "../../theme";
 import { Avatar } from "../atoms/Avatar.js";
 
 export const AppHeader = ({
   appName = "Estudy",
-  currentScreenTitle = "Apuntes",
-  streakDays = 5,
+  currentScreenTitle,
   avatarSource,
   userName = "Sofía Morales",
   onAvatarPress,
+  onChatPress,
   style,
 }) => {
   return (
@@ -22,18 +23,29 @@ export const AppHeader = ({
         </View>
         <View style={styles.titleWrapper}>
           <Text style={styles.appName}>{appName}</Text>
-          <Text style={styles.currentScreen}>{currentScreenTitle}</Text>
+          {currentScreenTitle ? (
+            <Text style={styles.currentScreen}>{currentScreenTitle}</Text>
+          ) : null}
         </View>
       </View>
 
-      {/* Sección Derecha: Racha activa y Avatar */}
+      {/* Sección Derecha: Botón de chat y Avatar */}
       <View style={styles.rightSection}>
-        {streakDays > 0 && (
-          <View style={styles.streakBadge}>
-            <Ionicons name="flame" size={16} color={palette.tertiary[600]} />
-            <Text style={styles.streakText}>{streakDays} días</Text>
-          </View>
-        )}
+        {onChatPress ? (
+          <Pressable
+            style={styles.chatBtn}
+            onPress={onChatPress}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir asistente de IA"
+          >
+            <Ionicons
+              name="chatbubble-ellipses-outline"
+              size={20}
+              color={colors.primary}
+            />
+          </Pressable>
+        ) : null}
 
         <Avatar
           source={avatarSource}
@@ -90,20 +102,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.xs ?? 10,
   },
-  streakBadge: {
-    flexDirection: "row",
+  chatBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: palette.primary[50],
     alignItems: "center",
-    backgroundColor: palette.tertiary[50],
-    borderColor: palette.tertiary[200],
-    borderWidth: 1,
-    borderRadius: radius.full || 9999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    gap: 4,
-  },
-  streakText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: palette.tertiary[800],
+    justifyContent: "center",
   },
 });

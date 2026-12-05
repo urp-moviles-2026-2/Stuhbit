@@ -5,46 +5,51 @@ import { colors, palette, radius, fontSize } from "../../theme";
 import { Button } from "../atoms/Button";
 
 export const FocusReceiptCard = ({
-  subject = "Cálculo Multivariable",
-  faculty = "FACULTAD DE INGENIERÍA",
-  date = "Hoy, 18:45",
-  duration = "1h 15m",
-  streak = "6 días",
-  concentration = "94%",
-  goal = "Guía 4 (1 al 12)",
-  receiptId = "ID: #EST-94021 · STUHBIT-IA",
+  title = "Bloque de estudio",
+  course,
+  date,
+  day,
+  schedule,
+  notes,
   onReturnSchedule,
-  onShareReceipt,
 }) => {
+  const rows = [
+    { icon: "calendar-outline", label: "Día", value: day },
+    { icon: "time-outline", label: "Horario", value: schedule },
+    { icon: "document-text-outline", label: "Notas", value: notes },
+  ].filter((r) => r.value);
+
   return (
     <View style={styles.container}>
-      {/* Icono de Check con Sello Verde */}
       <View style={styles.sealCircle}>
         <Ionicons name="checkmark-done" size={28} color={palette.white} />
       </View>
 
       <View style={styles.pointsBadge}>
         <Ionicons name="flash" size={12} color={palette.secondary[800]} />
-        <Text style={styles.pointsBadgeText}>
-          +120 PTS GANADOS · RACHA ACTIVA
-        </Text>
+        <Text style={styles.pointsBadgeText}>BLOQUE COMPLETADO</Text>
       </View>
 
       <Text style={styles.title}>¡Sesión Completada!</Text>
       <Text style={styles.subtitle}>
-        Has terminado con éxito tu bloque de {subject}.
+        Has terminado con éxito tu bloque de {title}.
       </Text>
 
-      {/* Recibo Ticket */}
       <View style={styles.ticket}>
         <View style={styles.ticketHeader}>
           <View style={styles.subjectBox}>
-            <View style={styles.sigmaIcon}>
-              <Text style={styles.sigmaText}>Σ</Text>
+            <View style={styles.subjectIcon}>
+              <Ionicons name="book-outline" size={16} color={colors.primary} />
             </View>
-            <View>
-              <Text style={styles.facultyText}>{faculty}</Text>
-              <Text style={styles.subjectTitle}>{subject}</Text>
+            <View style={styles.subjectTexts}>
+              {course ? (
+                <Text style={styles.courseText} numberOfLines={1}>
+                  {course.toUpperCase()}
+                </Text>
+              ) : null}
+              <Text style={styles.subjectTitle} numberOfLines={2}>
+                {title}
+              </Text>
             </View>
           </View>
           <View style={styles.dateCol}>
@@ -53,69 +58,25 @@ export const FocusReceiptCard = ({
           </View>
         </View>
 
-        {/* Grid de 4 Métricas */}
-        <View style={styles.metricGrid}>
-          <View style={styles.gridCell}>
-            <Text style={styles.cellLabel}>TIEMPO ENFOCADO</Text>
-            <Text style={styles.cellValue}>{duration}</Text>
-            <Text style={styles.cellSub}>100% cumplido</Text>
+        {rows.length > 0 && (
+          <View style={styles.infoList}>
+            {rows.map((r) => (
+              <View key={r.label} style={styles.infoRow}>
+                <Ionicons
+                  name={r.icon}
+                  size={16}
+                  color={palette.neutral[500]}
+                />
+                <Text style={styles.infoLabel}>{r.label}</Text>
+                <Text style={styles.infoValue} numberOfLines={2}>
+                  {r.value}
+                </Text>
+              </View>
+            ))}
           </View>
-          <View style={styles.gridCell}>
-            <Text style={styles.cellLabel}>RACHA VITAL</Text>
-            <Text style={styles.cellValue}>{streak}</Text>
-            <Text style={styles.cellSub}>¡Imparable! 🔥</Text>
-          </View>
-          <View style={styles.gridCell}>
-            <Text style={styles.cellLabel}>CONCENTRACIÓN</Text>
-            <Text style={styles.cellValue}>{concentration}</Text>
-            <Text style={styles.cellSub}>ÓPTIMO</Text>
-          </View>
-          <View style={styles.gridCell}>
-            <Text style={styles.cellLabel}>META DE SESIÓN</Text>
-            <Text numberOfLines={1} style={styles.cellValue}>
-              {goal}
-            </Text>
-            <Text style={styles.cellSub}>12 de 12 ejercicios</Text>
-          </View>
-        </View>
-
-        {/* Nota Clave */}
-        <View style={styles.noteBox}>
-          <Ionicons name="newspaper-outline" size={14} color={colors.primary} />
-          <Text style={styles.noteText}>
-            Apunte clave: Dominada regla de la cadena para funciones compuestas.
-          </Text>
-        </View>
-
-        {/* Línea perforada */}
-        <View style={styles.dashLine} />
-
-        {/* Sello de Seguridad y Código de barras sintético */}
-        <View style={styles.stampRow}>
-          <View>
-            <Text style={styles.receiptId}>{receiptId}</Text>
-            <Text style={styles.receiptSub}>
-              Criptográficamente sellado en perfil académico
-            </Text>
-          </View>
-          <Ionicons name="ribbon" size={24} color={palette.secondary[600]} />
-        </View>
-
-        {/* Simulación de código de barras */}
-        <View style={styles.barcodeRow}>
-          {Array.from({ length: 24 }).map((_, i) => (
-            <View
-              key={i}
-              style={[
-                styles.bar,
-                { width: i % 3 === 0 ? 3 : i % 2 === 0 ? 2 : 1 },
-              ]}
-            />
-          ))}
-        </View>
+        )}
       </View>
 
-      {/* Botones de acción */}
       <Button
         title="Volver al Cronograma"
         onPress={onReturnSchedule}
@@ -126,26 +87,12 @@ export const FocusReceiptCard = ({
         }
         style={{ width: "100%", marginTop: 16 }}
       />
-      <Button
-        title="Compartir Comprobante"
-        onPress={onShareReceipt}
-        variant="outline"
-        size="md"
-        icon={
-          <Ionicons name="share-outline" size={18} color={colors.primary} />
-        }
-        style={{ width: "100%", marginTop: 8 }}
-      />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    alignItems: "center",
-    width: "100%",
-    paddingBottom: 24,
-  },
+  container: { alignItems: "center", width: "100%", paddingBottom: 24 },
   sealCircle: {
     width: 60,
     height: 60,
@@ -183,6 +130,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 2,
     marginBottom: 16,
+    textAlign: "center",
   },
   ticket: {
     width: "100%",
@@ -196,14 +144,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 14,
+    gap: 10,
   },
-  subjectBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  sigmaIcon: {
+  subjectBox: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
+  subjectIcon: {
     width: 32,
     height: 32,
     borderRadius: 8,
@@ -211,12 +155,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  sigmaText: {
-    color: colors.primary,
-    fontWeight: "800",
-    fontSize: 14,
-  },
-  facultyText: {
+  subjectTexts: { flex: 1 },
+  courseText: {
     fontSize: 9,
     fontWeight: "700",
     color: colors.primary,
@@ -227,93 +167,27 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: colors.text,
   },
-  dateCol: {
-    alignItems: "flex-end",
+  dateCol: { alignItems: "flex-end" },
+  dateLabel: { fontSize: 9, fontWeight: "600", color: colors.textSecondary },
+  dateValue: { fontSize: 11, fontWeight: "700", color: colors.text },
+  infoList: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: palette.neutral[200],
+    gap: 10,
   },
-  dateLabel: {
-    fontSize: 9,
+  infoRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  infoLabel: {
+    width: 56,
+    fontSize: 11,
     fontWeight: "600",
     color: colors.textSecondary,
   },
-  dateValue: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.text,
-  },
-  metricGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 12,
-  },
-  gridCell: {
-    width: "48%",
-    backgroundColor: palette.neutral[50],
-    padding: 10,
-    borderRadius: radius.md || 10,
-  },
-  cellLabel: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: colors.textSecondary,
-  },
-  cellValue: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: colors.text,
-    marginTop: 2,
-  },
-  cellSub: {
-    fontSize: 10,
-    color: palette.secondary[700],
-    fontWeight: "600",
-    marginTop: 2,
-  },
-  noteBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: palette.primary[50],
-    padding: 10,
-    borderRadius: radius.md || 10,
-    marginBottom: 12,
-  },
-  noteText: {
-    fontSize: 11,
-    color: colors.primaryDark,
+  infoValue: {
     flex: 1,
-  },
-  dashLine: {
-    height: 1,
-    borderWidth: 1,
-    borderColor: palette.neutral[200],
-    borderStyle: "dashed",
-    marginVertical: 10,
-  },
-  stampRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  receiptId: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "700",
     color: colors.text,
-  },
-  receiptSub: {
-    fontSize: 9,
-    color: colors.textSecondary,
-  },
-  barcodeRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 4,
-    height: 24,
-  },
-  bar: {
-    height: "100%",
-    backgroundColor: palette.neutral[400],
   },
 });

@@ -18,7 +18,6 @@ export const ScreenLayout = ({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
-  // Si la pantalla es tableta o apaisada ancha, limitamos el ancho para que no se deforme
   const isLargeScreen = width >= 768;
 
   const responsiveContainerStyle = [
@@ -75,7 +74,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingVertical: spacing.md ?? 16,
     paddingHorizontal: spacing.md ?? 16,
-    flexGrow: 1,
+    flexGrow: 1, // Mantiene la flexibilidad de crecimiento para toques
   },
   staticContent: {
     paddingVertical: spacing.md ?? 16,
@@ -83,7 +82,7 @@ const styles = StyleSheet.create({
   },
   responsiveWrapper: {
     width: "100%",
-    flex: 1,
+    // ⚠️ Se eliminó flex: 1 de este nivel para no romper la altura interna del ScrollView
   },
   largeScreenConstraint: {
     maxWidth: 680,

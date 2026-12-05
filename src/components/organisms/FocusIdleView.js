@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, palette, radius, fontSize, spacing } from "../../theme";
+import { colors, palette, radius, fontSize } from "../../theme";
 import { ProgressBar } from "../atoms/ProgressBar";
 
 const PRESETS = [
@@ -30,6 +30,8 @@ const PRESETS = [
 
 export const FocusIdleView = ({
   nextBlock,
+  focusedSeconds = 0,
+  focusedLabel,
   onStartPreset,
   onSelectNextBlock,
   onExplorePending,
@@ -38,27 +40,14 @@ export const FocusIdleView = ({
   const activePreset =
     PRESETS.find((p) => p.id === selectedPreset) || PRESETS[0];
 
+  const minutosEnfocados = Math.floor((focusedSeconds || 0) / 60);
+  const textoTiempoEnfocado = focusedLabel || `${minutosEnfocados} / 120 min`;
+  const progresoMeta = Math.min(1, minutosEnfocados / 120);
+
   return (
     <View style={styles.container}>
-      {/* 1. Header de estado superior */}
-      <View style={styles.topStatusRow}>
-        <View style={styles.statusPill}>
-          <View style={styles.greenDot} />
-          <Text style={styles.statusPillText}>ESPACIO ZEN LIBRE</Text>
-        </View>
-        <View style={styles.xpPill}>
-          <Ionicons name="sparkles" size={13} color={colors.primary} />
-          <Text style={styles.xpPillText}>+100 XP por sesión</Text>
-        </View>
-      </View>
-
-      {/* 2. Ilustración / Dial en reposo */}
+      {/* Dial en reposo */}
       <View style={styles.idleDialWrapper}>
-        <View style={styles.readyBadge}>
-          <Ionicons name="flash" size={10} color={palette.secondary[700]} />
-          <Text style={styles.readyBadgeText}>Listo</Text>
-        </View>
-
         <View style={styles.outerRing}>
           <View style={styles.middleRing}>
             <View style={styles.innerCircle}>
@@ -71,25 +60,16 @@ export const FocusIdleView = ({
             </View>
           </View>
         </View>
-
-        <View style={styles.calmBadge}>
-          <Ionicons
-            name="time-outline"
-            size={12}
-            color={palette.tertiary[700]}
-          />
-          <Text style={styles.calmBadgeText}>Sin prisa</Text>
-        </View>
       </View>
 
-      {/* 3. Título principal */}
+      {/* Título principal */}
       <Text style={styles.mainTitle}>Tu espacio de enfoque está listo</Text>
       <Text style={styles.mainSubtitle}>
         Elige un bloque de tu cronograma o inicia un temporizador libre para
-        proteger tu racha académica.
+        registrar tu tiempo de estudio.
       </Text>
 
-      {/* 4. Selector de técnica */}
+      {/* Selector de técnica */}
       <View style={styles.sectionHeaderRow}>
         <Text style={styles.sectionTitle}>Modo de técnica</Text>
         <Pressable>
@@ -124,7 +104,7 @@ export const FocusIdleView = ({
         })}
       </View>
 
-      {/* 5. Tarjeta de acción de arranque rápido */}
+      {/* Tarjeta de acción de arranque rápido */}
       <View style={styles.startActionCard}>
         <View style={styles.startCardHeader}>
           <View style={styles.playIconBox}>
@@ -157,7 +137,7 @@ export const FocusIdleView = ({
         </Pressable>
       </View>
 
-      {/* 6. Sugerencia: Desde tu cronograma */}
+      {/* Sugerencia: Desde tu cronograma */}
       {nextBlock && (
         <View style={styles.cronogramaBox}>
           <View style={styles.cronogramaHeader}>
@@ -201,52 +181,18 @@ export const FocusIdleView = ({
         </View>
       )}
 
-      {/* 7. Meta diaria & Stats Zen */}
+      {/* Tiempo enfocado acumulado */}
       <View style={styles.metaCard}>
         <View style={styles.metaHeader}>
-          <Text style={styles.metaLabel}>Meta diaria de enfoque</Text>
-          <Text style={styles.metaValue}>0 / 120 min</Text>
+          <Text style={styles.metaLabel}>Tiempo enfocado hoy</Text>
+          <Text style={styles.metaValue}>{textoTiempoEnfocado}</Text>
         </View>
         <ProgressBar
-          progress={0}
+          progress={progresoMeta}
           color={colors.primary}
           height={6}
-          style={{ marginVertical: 10 }}
+          style={{ marginTop: 10 }}
         />
-
-        <View style={styles.zenStatsRow}>
-          <View style={styles.zenStatItem}>
-            <View style={styles.rowInline}>
-              <Ionicons
-                name="flame-outline"
-                size={14}
-                color={palette.tertiary[600]}
-              />
-              <Text style={styles.zenStatBold}>5 días</Text>
-            </View>
-            <Text style={styles.zenStatSub}>Racha a salvo</Text>
-          </View>
-
-          <View style={styles.zenStatItem}>
-            <View style={styles.rowInline}>
-              <Ionicons
-                name="shield-checkmark-outline"
-                size={14}
-                color={palette.secondary[600]}
-              />
-              <Text style={styles.zenStatBold}>Nivel 4</Text>
-            </View>
-            <Text style={styles.zenStatSub}>Estudiante Zen</Text>
-          </View>
-
-          <View style={styles.zenStatItem}>
-            <View style={styles.rowInline}>
-              <Ionicons name="timer-outline" size={14} color={colors.primary} />
-              <Text style={styles.zenStatBold}>2 h</Text>
-            </View>
-            <Text style={styles.zenStatSub}>Objetivo hoy</Text>
-          </View>
-        </View>
       </View>
     </View>
   );
@@ -257,70 +203,10 @@ const styles = StyleSheet.create({
     width: "100%",
     paddingBottom: 40,
   },
-  topStatusRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  statusPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: palette.secondary[50],
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.full || 9999,
-    gap: 6,
-  },
-  greenDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: palette.secondary[500],
-  },
-  statusPillText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: palette.secondary[700],
-    letterSpacing: 0.5,
-  },
-  xpPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: palette.primary[50],
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.full || 9999,
-    gap: 4,
-  },
-  xpPillText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: colors.primary,
-  },
   idleDialWrapper: {
     alignItems: "center",
     justifyContent: "center",
-    marginVertical: 10,
-    position: "relative",
-  },
-  readyBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: palette.secondary[100],
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.full || 9999,
-    gap: 4,
-    position: "absolute",
-    top: 0,
-    right: 60,
-    zIndex: 2,
-  },
-  readyBadgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: palette.secondary[800],
+    marginVertical: 12,
   },
   outerRing: {
     width: 190,
@@ -359,27 +245,12 @@ const styles = StyleSheet.create({
     color: palette.neutral[500],
     marginTop: 2,
   },
-  calmBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: palette.tertiary[50],
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.full || 9999,
-    gap: 4,
-    marginTop: -10,
-  },
-  calmBadgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: palette.tertiary[800],
-  },
   mainTitle: {
     fontSize: fontSize.xl || 22,
     fontWeight: "800",
     color: colors.text,
     textAlign: "center",
-    marginTop: 14,
+    marginTop: 12,
   },
   mainSubtitle: {
     fontSize: fontSize.xs || 12,
@@ -594,28 +465,5 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     color: colors.primary,
-  },
-  zenStatsRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 6,
-  },
-  zenStatItem: {
-    alignItems: "center",
-  },
-  rowInline: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  zenStatBold: {
-    fontSize: fontSize.xs || 12,
-    fontWeight: "700",
-    color: colors.text,
-  },
-  zenStatSub: {
-    fontSize: 10,
-    color: colors.textSecondary,
-    marginTop: 1,
   },
 });

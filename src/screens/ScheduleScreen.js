@@ -1,158 +1,221 @@
-// src/screens/ScheduleScreen.js
-import React, { useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Pressable } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
+import React, { useCallback, useMemo } from "react";
+import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useSelector } from "react-redux";
-import { useNavigation } from "@react-navigation/native";
+import { useSelector, useDispatch } from "react-redux";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 
-import { colors, spacing, fontSize, radius } from "../theme";
-import { selectAllBlocks } from "../store/scheduleSlice";
-import { GlobalHeader } from "../components/organisms/GlobalHeader";
-import { WeekDaySelector } from "../components/molecules/WeekDaySelector";
-import { ScheduleMetricsCard } from "../components/molecules/ScheduleMetricsCard";
-import { TimelineItem } from "../components/organisms/TimelineItem";
-import { useSesion } from "../context/SesionContext";
+import {
+  selectAllBlocks,
+  updateBlock,
+  hydrateBlocks,
+  selectCompletedBlocksCount,
+  selectTotalFocusSeconds,
+} from "../store/scheduleSlice.js";
+import { useSesion } from "../context/SesionContext.js";
+import { fetchMisBloques } from "../services/scheduleApi.js";
+
+import { colors, palette, spacing, fontSize, radius } from "../theme";
+import { ScreenLayout } from "../components/templates/ScreenLayout.js";
+import { AppHeader } from "../components/templates/AppHeader.js";
+
+import { ScheduleMetricsCard } from "../components/molecules/ScheduleMetricsCard.js";
+import { TimelineItem } from "../components/organisms/TimelineItem.js";
+
+import { store } from "../store/index.js";
+
+import { STATUS } from "../store/scheduleSlice.js";
+import { cambiarEstadoBloque } from "../store/scheduleThunks.js";
 
 export default function ScheduleScreen() {
-  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
+  const dispatch = useDispatch();
   const { usuario } = useSesion();
 
-  // 1. Obtener la lista de bloques de Redux
-  const reduxBlocks = useSelector(selectAllBlocks);
+  const blocks = useSelector(selectAllBlocks);
+  const completedCount = useSelector(selectCompletedBlocksCount);
+  const totalCount = blocks.length;
 
-  const [selectedDayIndex, setSelectedDayIndex] = useState(3); // Jueves por defecto
+  const formatTiempoEnfocado = (seconds = 0) => {
+    const mins = Math.floor(seconds / 60);
+    const hours = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    if (hours > 0) return `${hours}h ${remMins} min`;
+    return `${mins} min`;
+  };
 
-  // Datos de prueba con el esquema real del modal/store
-  const FALLBACK_BLOCKS = [
-    {
-      id: "b1",
-      horaInicio: "08:00",
-      horaFin: "10:00",
-      nombre: "Sistemas Móviles - LAB 04",
-      curso: "Sistemas Móviles",
-      codigoCurso: "#IF-1103",
-      descripcion: "Implementar Redux Toolkit y AsyncStorage",
-      status: "pendiente",
-      ubicacion: "Lab Computación 2",
-    },
-    {
-      id: "b2",
-      horaInicio: "10:30",
-      horaFin: "12:00",
-      nombre: "Repaso de Algoritmos",
-      curso: "Algoritmos y Estructuras",
-      codigoCurso: "#IF-0801",
-      descripcion: "Estudiar grafos y árboles binarios",
-      status: "completado",
-      ubicacion: "Cubículo 04",
-    },
-    {
-      id: "b3",
-      horaInicio: "14:00",
-      horaFin: "16:00",
-      nombre: "Lectura de Ingeniería de Software",
-      curso: "Ingeniería de Software",
-      codigoCurso: "#IF-0902",
-      descripcion: "Capítulo 4: Patrones de arquitectura",
-      status: "pendiente",
-      ubicacion: "Biblioteca Piso 3",
-    },
-  ];
+  const totalFocusSeconds = useSelector(selectTotalFocusSeconds);
 
-  const blocksToDisplay =
-    reduxBlocks && reduxBlocks.length > 0 ? reduxBlocks : FALLBACK_BLOCKS;
-  const completedCount = blocksToDisplay.filter(
-    (b) => b.status === "completado",
-  ).length;
+  // Formateador dinámico de la fecha real de hoy (ej: "JUEVES, 3 DE DICIEMBRE")
+  const hoyFormateado = useMemo(() => {
+    const ahora = new Date();
+    const dias = [
+      "Domingo",
+      "Lunes",
+      "Martes",
+      "Miércoles",
+      "Jueves",
+      "Viernes",
+      "Sábado",
+    ];
+    const meses = [
+      "Enero",
+      "Febrero",
+      "Marzo",
+      "Abril",
+      "Mayo",
+      "Junio",
+      "Julio",
+      "Agosto",
+      "Septiembre",
+      "Octubre",
+      "Noviembre",
+      "Diciembre",
+    ];
+    return `${dias[ahora.getDay()]}, ${ahora.getDate()} de ${meses[ahora.getMonth()]}`;
+  }, []);
 
-  const daysData = [
-    { label: "L", date: "09", active: false },
-    { label: "M", date: "10", active: false },
-    { label: "X", date: "11", active: false },
-    { label: "J", date: "12", active: true },
-    { label: "V", date: "13", active: false },
-    { label: "S", date: "14", active: false },
-    { label: "D", date: "15", active: false },
-  ];
+  useFocusEffect(
+    useCallback(() => {
+      let isMounted = true;
+
+      async function sincronizar() {
+        try {
+          const remotos = await fetchMisBloques();
+          if (isMounted && Array.isArray(remotos)) {
+            const bloquesActuales = store.getState()?.schedule?.items || [];
+
+            const merged = remotos.map((remoto) => {
+              const local = bloquesActuales.find((b) => b.id === remoto.id);
+              return local
+                ? { ...local, ...remoto, status: local.status }
+                : remoto;
+            });
+
+            // También conserva bloques que existan solo en local si no vinieron en remotos
+            const remoteIds = new Set(remotos.map((r) => r.id));
+            const soloLocales = bloquesActuales.filter(
+              (b) => !remoteIds.has(b.id),
+            );
+
+            dispatch(hydrateBlocks([...merged, ...soloLocales]));
+          }
+        } catch (error) {
+          console.error("Error al sincronizar bloques desde Supabase:", error);
+        }
+      }
+
+      sincronizar();
+      return () => {
+        isMounted = false;
+      };
+    }, [dispatch]),
+  );
+
+  const handleToggleBlock = (item) => {
+    const next =
+      item.status === STATUS.COMPLETADO ? STATUS.PENDIENTE : STATUS.COMPLETADO;
+    dispatch(cambiarEstadoBloque({ id: item.id, status: next }));
+  };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <StatusBar style="dark" translucent backgroundColor="transparent" />
-      <GlobalHeader />
-
-      <ScrollView
-        contentContainerStyle={styles.container}
-        showsVerticalScrollIndicator={false}
+    <View style={styles.rootWrapper}>
+      <ScreenLayout
+        scrollable={true}
+        header={
+          <AppHeader
+            appName="Stuhbit"
+            currentScreenTitle="Cronograma"
+            userName={usuario?.nombre || "Estudiante"}
+            onChatPress={() => navigation.navigate("Chat")}
+            onAvatarPress={() => navigation.navigate("ProfileMenu")}
+          />
+        }
       >
-        {/* Header de bienvenida con la racha pill/redondeada */}
-        <View style={styles.topRow}>
-          <View>
-            <Text style={styles.dateLabel}>JUEVES, 12 DE NOV</Text>
-            <Text style={styles.welcomeText}>
-              ¡Hola, {usuario?.nombre || "Francisco"}! 👋
-            </Text>
-          </View>
-
-          {/* Badge de Racha totalmente redondeado estilo Pill */}
-          <View style={styles.streakBadgePill}>
-            <Ionicons name="flame" size={16} color="#D97706" />
-            <Text style={styles.streakText}>5 días</Text>
-          </View>
+        {/* 1. Saludo Inicial con Fecha Real */}
+        <View style={styles.greetingHeader}>
+          <Text style={styles.dateSubtitle}>{hoyFormateado.toUpperCase()}</Text>
+          <Text style={styles.greetingTitle}>
+            ¡Hola, {usuario?.nombre || "Estudiante"}! 👋
+          </Text>
         </View>
 
-        {/* Selector semanal de días */}
-        <WeekDaySelector
-          days={daysData}
-          selectedIndex={selectedDayIndex}
-          onSelectDay={(idx) => setSelectedDayIndex(idx)}
-        />
-
-        {/* Métricas del día */}
+        {/* 2. Tarjeta de Métricas Rápidas del Día */}
         <ScheduleMetricsCard
-          completedCount={completedCount}
-          totalCount={blocksToDisplay.length}
-          focusedTimeText="3h 15m"
-          focusedPercentageText="33%"
+          completedBlocks={completedCount}
+          totalBlocks={totalCount}
+          focusedTime={formatTiempoEnfocado(totalFocusSeconds)}
+          focusedPercentage=""
+          style={styles.sectionSpacing}
         />
 
-        {/* Titular de la línea de tiempo */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>
-            Línea de Estudio y Clases{" "}
-            <Text style={styles.sectionCount}>
-              ({blocksToDisplay.length}{" "}
-              {blocksToDisplay.length === 1 ? "sesión" : "sesiones"})
-            </Text>
-          </Text>
-          <Pressable style={styles.filterBtn}>
-            <Ionicons name="options-outline" size={16} color={colors.primary} />
-            <Text style={styles.filterBtnText}>Filtrar</Text>
+        {/* 3. Encabezado de la Sección de Cronograma */}
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionTitleGroup}>
+            <Text style={styles.sectionTitle}>Línea de Estudio del Día</Text>
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>{totalCount} sesiones</Text>
+            </View>
+          </View>
+          <Pressable style={styles.filterButton}>
+            <Ionicons
+              name="filter-outline"
+              size={14}
+              color={palette.neutral[600]}
+            />
+            <Text style={styles.filterButtonText}>Filtrar</Text>
           </Pressable>
         </View>
 
-        {/* Lista de bloques utilizando el componente dinámico */}
-        <View style={styles.timelineList}>
-          {blocksToDisplay.map((item, index) => (
-            <TimelineItem
-              key={item.id || `block-${index}`}
-              block={item}
-              onPressBlock={(block) =>
-                navigation.navigate("DetalleBloque", { id: block.id })
-              }
-            />
-          ))}
+        {/* 4. Lista de Bloques en la Línea de Tiempo */}
+        <View style={styles.timelineContainer}>
+          {blocks.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Ionicons
+                name="calendar-outline"
+                size={40}
+                color={palette.neutral[400]}
+              />
+              <Text style={styles.emptyText}>
+                No hay bloques programados para hoy.
+              </Text>
+            </View>
+          ) : (
+            blocks.map((item, index) => (
+              <TimelineItem
+                key={item.id || index}
+                block={item}
+                startTime={item.startTime || item.start_time}
+                endTime={item.endTime || item.end_time}
+                title={item.title}
+                course={item.course}
+                location={item.notes || "Campus / Virtual"}
+                status={item.status}
+                priority={item.type === "examen" ? "Prioridad Alta" : undefined}
+                isLast={index === blocks.length - 1}
+                onPressBlock={() =>
+                  navigation.navigate("DetalleBloque", { id: item.id })
+                }
+                onToggleComplete={() => handleToggleBlock(item)}
+                onOpenPomodoro={() =>
+                  navigation.navigate("EnfoqueTab", {
+                    screen: "Enfoque",
+                    params: { id: item.id },
+                  })
+                }
+              />
+            ))
+          )}
         </View>
-      </ScrollView>
+      </ScreenLayout>
 
-      {/* Botón Flotante (FAB) totalmente redondeado estilo Pill/Capsule */}
+      {/* 5. Botón Flotante (FAB) */}
       <Pressable
-        style={styles.roundedFab}
+        style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
         onPress={() => navigation.navigate("AgendarBloque")}
+        accessibilityRole="button"
+        accessibilityLabel="Añadir Bloque de Estudio"
       >
-        <Ionicons name="add" size={22} color="#FFFFFF" />
+        <Ionicons name="add" size={20} color={palette.white} />
         <Text style={styles.fabText}>Añadir Bloque</Text>
       </Pressable>
     </View>
@@ -160,68 +223,105 @@ export default function ScheduleScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  container: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: 110,
-    paddingTop: spacing.sm,
+  rootWrapper: {
+    flex: 1,
+    position: "relative",
   },
-  topRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
+  greetingHeader: {
+    marginBottom: spacing.xs ?? 6,
   },
-  dateLabel: { fontSize: 11, fontWeight: "700", color: colors.textSecondary },
-  welcomeText: { fontSize: fontSize.md, fontWeight: "800", color: colors.text },
-
-  // Racha pill con bordes curvados 9999px (Stitch style)
-  streakBadgePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "#FEF3C7",
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 9999,
-    borderWidth: 1,
-    borderColor: "#FDE68A",
-  },
-  streakText: { fontSize: 12, fontWeight: "700", color: "#B45309" },
-
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginVertical: 14,
-  },
-  sectionTitle: {
-    fontSize: fontSize.sm,
+  dateSubtitle: {
+    fontSize: fontSize.xxs ?? 11,
     fontWeight: "700",
-    color: colors.text,
+    color: colors.textSecondary,
+    letterSpacing: 0.8,
   },
-  sectionCount: { fontSize: 11, fontWeight: "600", color: colors.primary },
-  filterBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  filterBtnText: { fontSize: 12, fontWeight: "600", color: colors.primary },
-  timelineList: { gap: 8 },
-
-  // Botón flotante FAB con bordes cápsula totalmente redondeados
-  roundedFab: {
-    position: "absolute",
-    bottom: 24,
-    right: 20,
+  greetingTitle: {
+    fontSize: fontSize.xl ?? 22,
+    fontWeight: "800",
+    color: colors.text,
+    marginTop: 2,
+  },
+  sectionSpacing: {
+    marginVertical: spacing.xs ?? 6,
+  },
+  sectionHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: spacing.sm ?? 12,
+    marginBottom: spacing.xs ?? 8,
+  },
+  sectionTitleGroup: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 22,
-    paddingVertical: 14,
-    borderRadius: 9999,
-    elevation: 6,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
   },
-  fabText: { color: "#FFFFFF", fontWeight: "700", fontSize: fontSize.xs },
+  sectionTitle: {
+    fontSize: fontSize.sm ?? 14,
+    fontWeight: "700",
+    color: colors.text,
+  },
+  countBadge: {
+    backgroundColor: palette.primary[50],
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.full || 9999,
+  },
+  countBadgeText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: colors.primary,
+  },
+  filterButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  filterButtonText: {
+    fontSize: fontSize.xs ?? 12,
+    color: palette.neutral[600],
+    fontWeight: "600",
+  },
+  timelineContainer: {
+    marginTop: spacing.xs ?? 6,
+    paddingBottom: 80,
+  },
+  emptyContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 40,
+    gap: 8,
+  },
+  emptyText: {
+    fontSize: fontSize.sm ?? 14,
+    color: colors.textSecondary,
+  },
+  fab: {
+    position: "absolute",
+    bottom: 24,
+    right: 16,
+    backgroundColor: colors.primary,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+    borderRadius: radius.full || 9999,
+    gap: 6,
+    shadowColor: palette.black,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+    zIndex: 99,
+  },
+  fabPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.97 }],
+  },
+  fabText: {
+    color: palette.white,
+    fontWeight: "700",
+    fontSize: fontSize.sm ?? 14,
+  },
 });

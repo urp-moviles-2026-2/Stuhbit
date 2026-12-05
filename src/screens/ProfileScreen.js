@@ -86,23 +86,11 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          <Text style={styles.userName}>{nombreUsuario}</Text>
-          <Text style={styles.userEmail}>{correoUsuario}</Text>
-          <Text style={styles.userCareer}>
-            Ingeniería Informática <Text style={styles.dotSeparator}>•</Text>{" "}
-            <Text style={styles.cycleText}>Ciclo 8</Text>
-          </Text>
-
-          <View style={styles.pillsRow}>
-            <View style={styles.semesterPill}>
-              <View style={styles.blueDot} />
-              <Text style={styles.semesterText}>Semestre 2026–2</Text>
-            </View>
-            <View style={styles.streakPill}>
-              <Ionicons name="flame" size={14} color="#D97706" />
-              <Text style={styles.streakText}>Racha: 5 días</Text>
-            </View>
+          <View style={styles.nameRow}>
+            <Text style={styles.userName}>{nombreUsuario}</Text>
           </View>
+
+          <Text style={styles.userEmail}>{correoUsuario}</Text>
         </View>
 
         {/* Métricas */}
@@ -134,33 +122,6 @@ export default function ProfileScreen() {
             <Text style={styles.statValue}>{totalBlocks}</Text>
             <Text style={styles.statLabel}>Bloques Total</Text>
           </View>
-        </View>
-
-        {/* Progreso del Semestre */}
-        <View style={styles.progressCard}>
-          <View style={styles.progressHeader}>
-            <Text style={styles.cardHeaderTitle}>PROGRESO DEL SEMESTRE</Text>
-            <Text style={styles.progressPercentText}>50%</Text>
-          </View>
-
-          <View style={styles.progressBarBg}>
-            <View style={[styles.progressBarFill, { width: "50%" }]} />
-          </View>
-
-          <View style={styles.progressSubRow}>
-            <Ionicons
-              name="calendar-outline"
-              size={14}
-              color={colors.primary}
-            />
-            <Text style={styles.progressSubTitle}>Semana 8 de 16</Text>
-            <Text style={styles.progressRightSub}>Mita de período</Text>
-          </View>
-
-          <Text style={styles.progressFootnote}>
-            Quedan 8 semanas para el cierre de evaluaciones finales. Ritmo de
-            estudio constante.
-          </Text>
         </View>
 
         {/* Ajustes de la Aplicación */}
@@ -222,28 +183,6 @@ export default function ProfileScreen() {
           </View>
 
           <View style={styles.settingDivider} />
-
-          <Pressable style={styles.settingItem} onPress={() => {}}>
-            <View
-              style={[styles.settingIconBox, { backgroundColor: "#FEF3C7" }]}
-            >
-              <Ionicons name="sunny-outline" size={18} color="#D97706" />
-            </View>
-            <View style={styles.settingContent}>
-              <Text style={styles.settingTitle}>Tema Visual</Text>
-              <Text style={styles.settingSub}>
-                Modo Claro / Adaptativo con el ...
-              </Text>
-            </View>
-            <View style={styles.claroChip}>
-              <Text style={styles.claroChipText}>Claro</Text>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={16}
-              color={palette.neutral[400]}
-            />
-          </Pressable>
         </View>
 
         {/* Card de Feedback */}
@@ -340,6 +279,11 @@ const styles = StyleSheet.create({
     borderColor: colors.surface,
   },
 
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   userName: { fontSize: fontSize.md, fontWeight: "800", color: colors.text },
   userEmail: { fontSize: 11, color: colors.textSecondary, marginTop: 2 },
   userCareer: {

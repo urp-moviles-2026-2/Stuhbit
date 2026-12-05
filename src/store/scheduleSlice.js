@@ -1,50 +1,17 @@
 import { createSlice, nanoid } from "@reduxjs/toolkit";
 
-// 3 datos iniciales requeridos (reemplazan los datos fijos del LAB-03)
-const initialState = {
-  items: [
-    {
-      id: "b1",
-      title: "Sistemas Móviles - LAB 04",
-      course: "IF-1103",
-      startTime: "08:00",
-      endTime: "10:00",
-      day: "Sábado",
-      status: "pendiente", // "pendiente" | "completado"
-      notes: "Implementar Redux Toolkit y AsyncStorage",
-      createdAt: "2026-10-24T08:00:00.000Z",
-    },
-    {
-      id: "b2",
-      title: "Repaso de Algoritmos",
-      course: "IF-0801",
-      startTime: "10:30",
-      endTime: "12:00",
-      day: "Sábado",
-      status: "completado",
-      notes: "Estudiar grafos y árboles binarios",
-      createdAt: "2026-10-24T10:30:00.000Z",
-    },
-    {
-      id: "b3",
-      title: "Lectura de Ingeniería de Software",
-      course: "IF-0902",
-      startTime: "14:00",
-      endTime: "16:00",
-      day: "Domingo",
-      status: "pendiente",
-      notes: "Capítulo 4: Patrones de arquitectura",
-      createdAt: "2026-10-25T14:00:00.000Z",
-    },
-  ],
+export const STATUS = {
+  PENDIENTE: "pendiente",
+  EN_CURSO: "en curso",
+  COMPLETADO: "completado",
 };
+
+const initialState = { items: [], totalFocusSeconds: 0 };
 
 const scheduleSlice = createSlice({
   name: "schedule",
   initialState,
   reducers: {
-    // 1. Reducer CREAR con prepare (genera id único y timestamp serializable)
-    // src/store/scheduleSlice.js
     addBlock: {
       reducer(state, action) {
         state.items.unshift(action.payload);
@@ -52,63 +19,67 @@ const scheduleSlice = createSlice({
       prepare(datos = {}) {
         return {
           payload: {
-            id: nanoid(),
+            id: datos.id || nanoid(),
             title: datos.titulo || datos.title,
             course: datos.curso || datos.course,
+            courseId: datos.courseId || datos.course_id || null,
+            noteId: datos.noteId || datos.note_id || null,
+            noteTitle: datos.noteTitle || datos.note_title || null,
+            focusMode: datos.focusMode || "pomodoro",
             type: datos.tipo || datos.type || "clase",
             day: datos.dia || datos.day || "Lunes",
             startTime: datos.horaInicio || datos.startTime || "08:00",
             endTime: datos.horaFin || datos.endTime || "10:00",
-            status: "pendiente",
+            status: STATUS.PENDIENTE,
             notes: datos.notes || "",
             createdAt: new Date().toISOString(),
           },
         };
       },
     },
-
-    // 2. Reducer ACTUALIZAR (modifica campos o el estado)
     updateBlock(state, action) {
       const { id, ...changes } = action.payload;
-      const block = state.items.find((item) => item.id === id);
-      if (block) {
-        Object.assign(block, changes);
-      }
+      const block = state.items.find((i) => i.id === id);
+      if (block) Object.assign(block, changes);
     },
-
-    // 3. Reducer ELIMINAR
     deleteBlock(state, action) {
-      state.items = state.items.filter((item) => item.id !== action.payload);
+      state.items = state.items.filter((i) => i.id !== action.payload);
     },
-
-    // Reducer auxiliar para la hidratación desde AsyncStorage (Punto 6)
     hydrateBlocks(state, action) {
-      if (Array.isArray(action.payload)) {
-        state.items = action.payload;
+      const p = action.payload;
+      if (Array.isArray(p)) {
+        state.items = p;
+      } else if (p && Array.isArray(p.items)) {
+        state.items = p.items;
+        if (typeof p.totalFocusSeconds === "number") {
+          state.totalFocusSeconds = p.totalFocusSeconds;
+        }
       }
     },
+    addFocusSeconds(state, action) {
+      const s = Number(action.payload) || 0;
+      if (s > 0) state.totalFocusSeconds += s;
+    },
+    resetSchedule: () => initialState, // para el logout
   },
 });
 
-// Exportación de acciones
-export const { addBlock, updateBlock, deleteBlock, hydrateBlocks } =
-  scheduleSlice.actions;
+export const {
+  addBlock,
+  updateBlock,
+  deleteBlock,
+  hydrateBlocks,
+  addFocusSeconds,
+  resetSchedule,
+} = scheduleSlice.actions;
 
-// --- SELECTORES ---
-
-// Selector de todos los bloques
-export const selectAllBlocks = (state) => state.schedule.items;
-
-// Selector por id
-export const selectBlockById = (id) => (state) =>
-  state.schedule.items.find((item) => item.id === id);
-
-// Selector derivado 1: Conteo de bloques pendientes
-export const selectPendingBlocksCount = (state) =>
-  state.schedule.items.filter((item) => item.status === "pendiente").length;
-
-// Selector derivado 2: Conteo de bloques completados
-export const selectCompletedBlocksCount = (state) =>
-  state.schedule.items.filter((item) => item.status === "completado").length;
+export const selectAllBlocks = (s) => s.schedule.items;
+export const selectBlockById = (id) => (s) =>
+  s.schedule.items.find((i) => i.id === id);
+export const selectPendingBlocksCount = (s) =>
+  s.schedule.items.filter((i) => i.status === STATUS.PENDIENTE).length;
+export const selectCompletedBlocksCount = (s) =>
+  s.schedule.items.filter((i) => i.status === STATUS.COMPLETADO).length;
+export const selectTotalFocusSeconds = (s) => s.schedule.totalFocusSeconds || 0;
 
 export default scheduleSlice.reducer;

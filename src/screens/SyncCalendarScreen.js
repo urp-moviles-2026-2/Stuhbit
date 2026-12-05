@@ -1,407 +1,268 @@
 // src/screens/SyncCalendarScreen.js
-import React, { useState, useLayoutEffect } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   Pressable,
-  TextInput,
+  ActivityIndicator,
   Alert,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
+import * as DocumentPicker from "expo-document-picker";
 
-import { colors, palette, radius, spacing, fontSize } from "../theme";
+import { useSesion } from "../context/SesionContext.js";
+import {
+  parsearArchivoICS,
+  obtenerEventosGoogleCalendar,
+  guardarEventosEnSupabase,
+} from "../services/calendarSyncService.js";
+import {
+  obtenerGoogleProviderToken,
+  iniciarSesionConGoogle,
+} from "../services/auth.js";
+import { colors, palette, spacing, fontSize, radius } from "../theme";
+import { ScreenLayout } from "../components/templates/ScreenLayout.js";
 
 export default function SyncCalendarScreen() {
-  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
+  const { usuario } = useSesion();
+  const [loading, setLoading] = useState(false);
 
-  const [selectedService, setSelectedService] = useState("google"); // 'google' | 'outlook' | null
-  const [icsUrl, setIcsUrl] = useState("");
-  const [selectedFileName, setSelectedFileName] = useState(null);
-  const [isSyncing, setIsSyncing] = useState(false);
+  const handleSincronizarGoogleConSupabase = async () => {
+    console.log("👆 PRESSABLE GOOGLE PULSADO");
+    setLoading(true);
+    try {
+      // 1. Intentar obtener el token guardado en sesión
+      let token = await obtenerGoogleProviderToken();
 
-  // Oculta el Bottom Tab Bar mientras esta pantalla está activa
-  useLayoutEffect(() => {
-    const parent = navigation.getParent();
-    if (parent) {
-      parent.setOptions({ tabBarStyle: { display: "none" } });
-    }
-    return () => {
-      if (parent) {
-        parent.setOptions({ tabBarStyle: undefined });
+      // 2. Si no existe, invocar OAuth de Google y usar el token retornado directamente
+      if (!token) {
+        console.log(
+          "No se encontró provider_token activo. Iniciando Google OAuth...",
+        );
+        const authRes = await iniciarSesionConGoogle();
+
+        // Capturar el providerToken retornado por la respuesta de auth
+        token = authRes?.providerToken || (await obtenerGoogleProviderToken());
+
+        if (!token) {
+          console.warn(
+            "⚠️ No se pudo obtener el providerToken de Google tras el OAuth.",
+          );
+          setLoading(false);
+          return;
+        }
       }
-    };
-  }, [navigation]);
 
-  const handleSelectFile = () => {
-    // Simulación de selección de archivo local .ics
-    setSelectedFileName("horario_academico_2026.ics");
-  };
+      console.log(
+        "🔍 [Google API] Iniciando consulta de asignaturas con Token de Google...",
+      );
 
-  const handleSync = () => {
-    setIsSyncing(true);
-    setTimeout(() => {
-      setIsSyncing(false);
+      // 3. Consultar las asignaturas a la API de Google
+      const eventosGoogle = await obtenerEventosGoogleCalendar(token);
+
+      if (!eventosGoogle || eventosGoogle.length === 0) {
+        Alert.alert(
+          "Información",
+          "No se encontraron asignaturas en los próximos 30 días en tu Google Calendar.",
+        );
+        return;
+      }
+
+      // 4. Guardar asignaturas únicas en Supabase (tabla courses)
+      const asignaturasGuardadas = await guardarEventosEnSupabase(
+        eventosGoogle,
+        usuario?.id,
+      );
+
       Alert.alert(
         "¡Sincronización Exitosa!",
-        "Tus clases y entregas se han importado correctamente a tu calendario.",
-        [
-          {
-            text: "Ok",
-            onPress: () => navigation.goBack(),
-          },
-        ],
+        `Se registraron ${asignaturasGuardadas.length} asignaturas únicas en Supabase.`,
+        [{ text: "Continuar", onPress: () => navigation.goBack() }],
       );
-    }, 1200);
+    } catch (err) {
+      console.error("Error en la sincronización:", err);
+      Alert.alert(
+        "Error",
+        err.message || "No se pudo sincronizar con Google Calendar.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSeleccionarArchivoICS = async () => {
+    setLoading(true);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["text/calendar", "application/ics", "text/plain", "*/*"],
+        copyToCacheDirectory: true,
+      });
+
+      if (result.canceled || !result.assets || result.assets.length === 0) {
+        setLoading(false);
+        return;
+      }
+
+      const fileUri = result.assets[0].uri;
+      const eventosICS = await parsearArchivoICS(fileUri);
+
+      if (!eventosICS || eventosICS.length === 0) {
+        Alert.alert(
+          "Aviso",
+          "El archivo .ics no contiene asignaturas válidas.",
+        );
+        return;
+      }
+
+      const asignaturasGuardadas = await guardarEventosEnSupabase(
+        eventosICS,
+        usuario?.id,
+      );
+
+      Alert.alert(
+        "¡Éxito!",
+        `Se registraron ${asignaturasGuardadas.length} asignaturas desde el archivo .ics.`,
+        [{ text: "Continuar", onPress: () => navigation.goBack() }],
+      );
+    } catch (err) {
+      Alert.alert(
+        "Error al importar",
+        err.message || "No se pudo leer el archivo .ics.",
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <View style={styles.root}>
-      <StatusBar style="dark" />
+    <ScreenLayout scrollable={true}>
+      <View style={styles.container}>
+        <Text style={styles.title}>Sincronizar Calendario Académico</Text>
+        <Text style={styles.subtitle}>
+          Selecciona una fuente real para importar tus asignaturas directamente
+          a la base de datos en Supabase.
+        </Text>
 
-      <ScrollView
-        contentContainerStyle={[
-          styles.container,
-          { paddingBottom: 100 + insets.bottom },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Banner Informativo Superior */}
-        <View style={styles.infoBanner}>
-          <View style={styles.infoIconBox}>
-            <Ionicons name="sync" size={20} color="#FFFFFF" />
-          </View>
-          <View style={styles.infoContent}>
-            <Text style={styles.infoTitle}>Importa tus clases y entregas</Text>
-            <Text style={styles.infoSub}>
-              Conecta tu cuenta universitaria o sube un archivo .ics para
-              detectar cruces con tus bloques de estudio.
-            </Text>
-          </View>
-        </View>
-
-        {/* Sección: Conectar Cuenta */}
-        <Text style={styles.sectionTitle}>Conectar cuenta</Text>
-
-        {/* Opción Google Calendar */}
         <Pressable
-          style={[
-            styles.serviceCard,
-            selectedService === "google" && styles.serviceCardSelected,
+          style={({ pressed }) => [
+            styles.optionCard,
+            pressed && styles.cardPressed,
           ]}
-          onPress={() => setSelectedService("google")}
+          onPress={handleSeleccionarArchivoICS}
+          disabled={loading}
         >
-          <View style={styles.serviceIconContainer}>
-            <Ionicons name="logo-google" size={22} color="#EA4335" />
-          </View>
-          <View style={styles.serviceContent}>
-            <Text style={styles.serviceName}>Google Calendar</Text>
-            <Text style={styles.serviceSub}>
-              Sincronización bidireccional...
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.badgePill,
-              selectedService === "google"
-                ? styles.badgeSelected
-                : styles.badgeConnect,
-            ]}
-          >
-            <Text
-              style={[
-                styles.badgeText,
-                selectedService === "google"
-                  ? styles.badgeTextSelected
-                  : styles.badgeTextConnect,
-              ]}
-            >
-              {selectedService === "google" ? "Seleccionado" : "Conectar"}
-            </Text>
-          </View>
-        </Pressable>
-
-        {/* Opción Microsoft Outlook */}
-        <Pressable
-          style={[
-            styles.serviceCard,
-            selectedService === "outlook" && styles.serviceCardSelected,
-          ]}
-          onPress={() => setSelectedService("outlook")}
-        >
-          <View style={styles.serviceIconContainer}>
-            <Ionicons name="mail-outline" size={22} color="#0078D4" />
-          </View>
-          <View style={styles.serviceContent}>
-            <Text style={styles.serviceName}>Microsoft Outlook</Text>
-            <Text style={styles.serviceSub}>
-              Cuenta institucional (.edu.pe)
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.badgePill,
-              selectedService === "outlook"
-                ? styles.badgeSelected
-                : styles.badgeConnect,
-            ]}
-          >
-            <Text
-              style={[
-                styles.badgeText,
-                selectedService === "outlook"
-                  ? styles.badgeTextSelected
-                  : styles.badgeTextConnect,
-              ]}
-            >
-              {selectedService === "outlook" ? "Seleccionado" : "Conectar"}
-            </Text>
-          </View>
-        </Pressable>
-
-        {/* Divisor Visual */}
-        <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>
-            O IMPORTA CON ENLACE / ARCHIVO .ICS
-          </Text>
-          <View style={styles.dividerLine} />
-        </View>
-
-        {/* Card de Importación Manual */}
-        <View style={styles.manualCard}>
-          {/* Enlace de Suscripción */}
-          <Text style={styles.labelTitle}>Enlace de suscripción (.ics)</Text>
-          <View style={styles.inputContainer}>
+          <View style={styles.iconCircle}>
             <Ionicons
-              name="link-outline"
-              size={18}
-              color={colors.textSecondary}
-            />
-            <TextInput
-              style={styles.textInput}
-              placeholder="https://calendar.google.com/calendar/ical/"
-              placeholderTextColor={palette.neutral[400]}
-              value={icsUrl}
-              onChangeText={setIcsUrl}
-              autoCapitalize="none"
+              name="document-text-outline"
+              size={24}
+              color={colors.primary}
             />
           </View>
-          <Text style={styles.inputSub}>
-            Pega el enlace iCal de tu aula virtual o calendario universitario.
-          </Text>
-
-          {/* Subir Archivo Local */}
-          <Text style={[styles.labelTitle, { marginTop: 18 }]}>
-            Subir archivo local
-          </Text>
-          <Pressable style={styles.uploadDashedBox} onPress={handleSelectFile}>
-            <View style={styles.uploadIconBox}>
-              <Ionicons
-                name="document-text-outline"
-                size={22}
-                color={colors.primary}
-              />
-            </View>
-            <Text style={styles.uploadTitle}>
-              {selectedFileName ? selectedFileName : "Seleccionar archivo .ics"}
+          <View style={styles.optionContent}>
+            <Text style={styles.optionTitle}>
+              Cargar Archivo .ics / iCal Real
             </Text>
-            <Text style={styles.uploadSub}>
-              {selectedFileName
-                ? "Archivo listo para sincronizar"
-                : "Formato estándar iCalendar · Máx. 5 MB"}
+            <Text style={styles.optionDesc}>
+              Abre el explorador de archivos para importar tus cursos (.ics).
             </Text>
-          </Pressable>
-        </View>
-      </ScrollView>
+          </View>
+          {loading ? (
+            <ActivityIndicator color={colors.primary} />
+          ) : (
+            <Ionicons
+              name="cloud-upload-outline"
+              size={20}
+              color={colors.primary}
+            />
+          )}
+        </Pressable>
 
-      {/* Botón Inferior Fijo */}
-      <View
-        style={[
-          styles.footerBar,
-          { paddingBottom: Math.max(insets.bottom, 16) },
-        ]}
-      >
         <Pressable
-          style={[styles.syncButton, isSyncing && styles.syncButtonDisabled]}
-          onPress={handleSync}
-          disabled={isSyncing}
+          style={({ pressed }) => [
+            styles.optionCard,
+            pressed && styles.cardPressed,
+          ]}
+          onPress={handleSincronizarGoogleConSupabase}
+          disabled={loading}
         >
-          <Ionicons name="sync" size={18} color="#FFFFFF" />
-          <Text style={styles.syncButtonText}>
-            {isSyncing ? "Sincronizando..." : "Sincronizar Calendario"}
-          </Text>
+          <View style={[styles.iconCircle, { backgroundColor: "#EEF2FF" }]}>
+            <Ionicons name="logo-google" size={22} color="#4285F4" />
+          </View>
+          <View style={styles.optionContent}>
+            <Text style={styles.optionTitle}>
+              Google Calendar (Vía Supabase)
+            </Text>
+            <Text style={styles.optionDesc}>
+              Obtén tus asignaturas desde los eventos de tu cuenta
+              institucional.
+            </Text>
+          </View>
+          {loading ? (
+            <ActivityIndicator color="#4285F4" />
+          ) : (
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={palette?.neutral?.[500] || "#64748B"}
+            />
+          )}
         </Pressable>
       </View>
-    </View>
+    </ScreenLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  container: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
-
-  infoBanner: {
-    flexDirection: "row",
-    backgroundColor: "#EEF2FF",
-    padding: 16,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: "#E0E7FF",
-    marginBottom: 20,
+  container: {
+    paddingVertical: spacing.sm ?? 12,
+    gap: 12,
   },
-  infoIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  infoContent: { flex: 1, marginLeft: 12 },
-  infoTitle: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
+  title: {
+    fontSize: fontSize.lg ?? 20,
+    fontWeight: "800",
     color: colors.text,
-    marginBottom: 4,
   },
-  infoSub: { fontSize: 11, color: colors.textSecondary, lineHeight: 16 },
-
-  sectionTitle: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-    color: colors.text,
-    marginBottom: 12,
-  },
-
-  serviceCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    padding: 16,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 12,
-  },
-  serviceCardSelected: {
-    borderColor: colors.primary,
-    borderWidth: 1.5,
-  },
-  serviceIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: palette.neutral[100],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  serviceContent: { flex: 1, marginLeft: 12 },
-  serviceName: { fontSize: fontSize.xs, fontWeight: "700", color: colors.text },
-  serviceSub: { fontSize: 11, color: colors.textSecondary, marginTop: 2 },
-
-  badgePill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radius.full,
-  },
-  badgeSelected: { backgroundColor: palette.primary[50] },
-  badgeConnect: { backgroundColor: palette.neutral[100] },
-  badgeText: { fontSize: 11, fontWeight: "700" },
-  badgeTextSelected: { color: colors.primary },
-  badgeTextConnect: { color: colors.textSecondary },
-
-  dividerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 18,
-  },
-  dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
-  dividerText: {
-    fontSize: 10,
-    fontWeight: "700",
+  subtitle: {
+    fontSize: fontSize.xs ?? 13,
     color: colors.textSecondary,
-    marginHorizontal: 10,
+    lineHeight: 18,
+    marginBottom: 8,
   },
-
-  manualCard: {
+  optionCard: {
     backgroundColor: colors.surface,
+    borderRadius: radius.lg ?? 16,
     padding: 16,
-    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
   },
-  labelTitle: {
-    fontSize: fontSize.xs,
+  cardPressed: {
+    opacity: 0.85,
+  },
+  iconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: palette?.primary?.[50] || "#EFF6FF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  optionContent: {
+    flex: 1,
+  },
+  optionTitle: {
+    fontSize: fontSize.xs ?? 14,
     fontWeight: "700",
     color: colors.text,
-    marginBottom: 8,
+    marginBottom: 2,
   },
-  inputContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: palette.neutral[50],
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    height: 44,
-    gap: 8,
-  },
-  textInput: { flex: 1, fontSize: fontSize.xs, color: colors.text },
-  inputSub: { fontSize: 11, color: colors.textSecondary, marginTop: 6 },
-
-  uploadDashedBox: {
-    borderWidth: 1.5,
-    borderColor: palette.primary[200] || "#C7D2FE",
-    borderStyle: "dashed",
-    borderRadius: radius.lg,
-    backgroundColor: palette.primary[50] || "#F5F3FF",
-    paddingVertical: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  uploadIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 8,
-  },
-  uploadTitle: { fontSize: fontSize.xs, fontWeight: "700", color: colors.text },
-  uploadSub: { fontSize: 10, color: colors.textSecondary, marginTop: 4 },
-
-  footerBar: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderColor: colors.border,
-  },
-  syncButton: {
-    height: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: colors.primary,
-    borderRadius: 9999,
-  },
-  syncButtonDisabled: { opacity: 0.7 },
-  syncButtonText: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-    color: "#FFFFFF",
+  optionDesc: {
+    fontSize: 11,
+    color: colors.textSecondary,
   },
 });

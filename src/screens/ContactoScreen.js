@@ -25,6 +25,7 @@ import { useSesion } from "../context/SesionContext.js";
 import FormField from "../components/FormField.js";
 import { SecondaryHeader } from "../components/organisms/SecondaryHeader.js";
 import { colors, spacing, typography, radius } from "../theme";
+import { enviarFeedback } from "../services/feedbackApi.js";
 
 export default function ContactoScreen() {
   const navigation = useNavigation();
@@ -51,22 +52,27 @@ export default function ContactoScreen() {
   });
 
   const onSubmit = async (datos) => {
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    console.log("Feedback enviado de forma exitosa:", datos);
-
-    Alert.alert(
-      "¡Mensaje enviado!",
-      `Gracias ${datos.nombre}. Nos pondremos en contacto al correo ${datos.correo}.`,
-      [
-        {
-          text: "Aceptar",
-          onPress: () => {
-            reset();
-            navigation.goBack();
+    try {
+      await enviarFeedback(datos);
+      Alert.alert(
+        "¡Mensaje enviado!",
+        `Gracias ${datos.nombre}. Nos pondremos en contacto al correo ${datos.correo}.`,
+        [
+          {
+            text: "Aceptar",
+            onPress: () => {
+              reset();
+              navigation.goBack();
+            },
           },
-        },
-      ],
-    );
+        ],
+      );
+    } catch (error) {
+      Alert.alert(
+        "No se pudo enviar",
+        "Revisa tu conexión e inténtalo de nuevo. Tu mensaje sigue en el formulario.",
+      );
+    }
   };
 
   const onError = (errores) => {

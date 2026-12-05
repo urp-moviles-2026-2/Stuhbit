@@ -17,18 +17,26 @@ import { useNavigation } from "@react-navigation/native";
 import { colors, palette, radius, spacing, fontSize } from "../theme";
 import { useSesion } from "../context/SesionContext";
 
+// 1. Importar las funciones de autenticación desde auth.js
+import {
+  iniciarSesion as loginSupabase,
+  iniciarSesionConGoogle,
+  mensajeDeAuth,
+} from "../services/auth";
+
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const { iniciarSesion } = useSesion();
 
-  const [correo, setCorreo] = useState("francisco.requena@urp.edu.pe");
-  const [password, setPassword] = useState("••••••••••••");
-  const [showPassword, setShowPassword] = useState(false);
+  const { iniciarSesion: setSesionContexto } = useSesion();
+
+  const [correo, setCorreo] = useState("");
+  const [password, setPassword] = useState("");
   const [cargando, setCargando] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleLogin = async () => {
-    if (!correo.trim() || !password.trim()) {
+    if (!correo || !password) {
       Alert.alert(
         "Campos requeridos",
         "Por favor ingresa tu correo y contraseña.",
@@ -36,22 +44,32 @@ export default function LoginScreen() {
       return;
     }
 
-    setCargando(true);
-    // Simulación de autenticación
-    setTimeout(() => {
+    try {
+      setCargando(true);
+      const usuarioSupabase = await loginSupabase(correo, password);
+      setSesionContexto(usuarioSupabase);
+    } catch (error) {
+      const mensaje = mensajeDeAuth(error);
+      Alert.alert("Error al iniciar sesión", mensaje);
+    } finally {
       setCargando(false);
-      if (iniciarSesion) {
-        iniciarSesion({
-          nombre: "Francisco Requena",
-          correo: correo,
-        });
-      }
-    }, 600);
+    }
   };
 
-  const handleGoogleLogin = () => {
-    Alert.alert("Google OAuth", "Iniciando sesión académica con Google...");
-    handleLogin();
+  const handleGoogleLogin = async () => {
+    try {
+      setCargando(true);
+      // 2. Ejecutar la función estandarizada de auth.js
+      await iniciarSesionConGoogle();
+    } catch (error) {
+      console.error("Error al iniciar sesión con Google:", error);
+      Alert.alert(
+        "Error de autenticación",
+        error?.message || "No se pudo iniciar sesión con Google.",
+      );
+    } finally {
+      setCargando(false);
+    }
   };
 
   return (
@@ -82,8 +100,10 @@ export default function LoginScreen() {
           style={({ pressed }) => [
             styles.googleButton,
             pressed && styles.pressed,
+            cargando && styles.buttonDisabled,
           ]}
           onPress={handleGoogleLogin}
+          disabled={cargando}
         >
           <Ionicons name="logo-google" size={20} color="#EA4335" />
           <Text style={styles.googleButtonText}>Continuar con Google</Text>
@@ -115,7 +135,7 @@ export default function LoginScreen() {
           />
         </View>
 
-        {/* Campo: Contraseña con enlace a recuperar */}
+        {/* Campo: Contraseña */}
         <View style={styles.passwordLabelRow}>
           <Text style={styles.labelTitle}>Contraseña</Text>
           <Pressable
@@ -230,7 +250,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     lineHeight: 18,
   },
-
   googleButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -249,7 +268,6 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   pressed: { opacity: 0.85 },
-
   dividerRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -262,7 +280,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginHorizontal: 10,
   },
-
   labelTitle: {
     fontSize: fontSize.xs,
     fontWeight: "700",
@@ -280,7 +297,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.primary,
   },
-
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -298,7 +314,6 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     color: colors.text,
   },
-
   primaryButton: {
     height: 48,
     flexDirection: "row",
@@ -320,7 +335,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#FFFFFF",
   },
-
   verifiedCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -338,7 +352,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontWeight: "600",
   },
-
   footerRow: {
     flexDirection: "row",
     justifyContent: "center",

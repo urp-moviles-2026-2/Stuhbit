@@ -58,7 +58,6 @@ export const FocusSessionModal = ({
                   size={13}
                   color={palette.secondary[700]}
                 />
-                <Text style={styles.xpText}>+50 XP</Text>
               </View>
             </View>
 
@@ -68,13 +67,6 @@ export const FocusSessionModal = ({
                 <Text style={styles.statValue}>
                   {durationMinutes} <Text style={{ fontSize: 13 }}>min</Text>
                 </Text>
-                <Text style={styles.subStatLabel}>⚡ 100% de meta</Text>
-              </View>
-
-              <View style={styles.statCol}>
-                <Text style={styles.statLabel}>Progreso del bloque</Text>
-                <Text style={styles.statValue}>Bloque 2 / 4</Text>
-                <Text style={styles.subStatLabel}>50% plan diario</Text>
               </View>
             </View>
 
@@ -84,9 +76,6 @@ export const FocusSessionModal = ({
                 size={18}
                 color={palette.secondary[500]}
               />
-              <Text numberOfLines={1} style={styles.completedTaskText}>
-                Guía de Ejercicios 4 (Ej. 1 al 12)
-              </Text>
               <Text style={styles.completedLabel}>Completada</Text>
             </View>
           </View>

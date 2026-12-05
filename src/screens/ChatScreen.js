@@ -1,5 +1,5 @@
 // src/screens/ChatScreen.js
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   View,
   Text,
@@ -14,83 +14,85 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, palette, spacing, fontSize, radius } from "../theme";
+import { useNavigation } from "@react-navigation/native";
+import { preguntar } from "../services/asistente";
+import { buscarFuncionalidad } from "../ai/funcionalidades";
 
+// La primera sugerencia debe ser siempre esta (requisito 6 del LAB-07).
 const SUGERENCIAS = [
   "¿Qué puedo hacer en esta app?",
   "¿Cómo organizo mis bloques de estudio?",
-  "Recomiéndame una técnica de enfoque",
+  "¿Cómo inicio una sesión de enfoque?",
 ];
 
-// Función mock para simular la respuesta de la IA localmente
-const responderAsistenteMock = async (mensaje) => {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      const lower = mensaje.toLowerCase();
-      if (
-        lower.includes("tecnica") ||
-        lower.includes("enfoque") ||
-        lower.includes("pomodoro")
-      ) {
-        resolve(
-          "Te sugiero usar la técnica Pomodoro: 25 minutos de estudio intenso seguidos de 5 minutos de descanso. ¡Puedes iniciar una sesión desde la pestaña 'Enfoque'!",
-        );
-      } else if (lower.includes("bloque") || lower.includes("cronograma")) {
-        resolve(
-          "En la pestaña 'Cronograma' puedes agendar bloques de estudio por asignatura, prioridad y horario para no saturar tu día.",
-        );
-      } else {
-        resolve(
-          "¡Hola! Soy el asistente virtual de Stuhbit. Puedo ayudarte a planificar tus horarios, organizar tus apuntes o darte consejos de estudio.",
-        );
-      }
-    }, 800);
-  });
+const BIENVENIDA = {
+  id: "bienvenida",
+  sender: "ai",
+  text: "¡Hola! Soy tu asistente de estudio Stuhbit. Pregúntame qué puedes hacer en la app.",
 };
+
+// El servicio habla en { rol, texto }; la pantalla guarda { sender, text }.
+const aHistorial = (mensajes) =>
+  mensajes
+    .filter((m) => !m.esError)
+    .map((m) => ({
+      rol: m.sender === "user" ? "usuario" : "asistente",
+      texto: m.text,
+    }));
 
 export default function ChatScreen() {
   const insets = useSafeAreaInsets();
-  const [messages, setMessages] = useState([
-    {
-      id: "m1",
-      sender: "ai",
-      text: "¡Hola! Soy tu asistente de estudio Stuhbit. ¿En qué te puedo ayudar hoy?",
-    },
-  ]);
+  const navigation = useNavigation();
+  const [messages, setMessages] = useState([BIENVENIDA]);
   const [inputText, setInputText] = useState("");
   const [cargando, setCargando] = useState(false);
+  const listaRef = useRef(null);
 
   const enviarMensaje = async (texto) => {
-    const txt = texto || inputText;
-    if (!txt.trim() || cargando) return;
+    const txt = (texto ?? inputText).trim();
+    if (!txt || cargando) return;
 
-    const userMsg = {
-      id: Date.now().toString(),
-      sender: "user",
-      text: txt.trim(),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    if (!texto) setInputText("");
+    const conPregunta = [
+      ...messages,
+      { id: `${Date.now()}-u`, sender: "user", text: txt },
+    ];
+    setMessages(conPregunta);
+    setInputText("");
     setCargando(true);
 
     try {
-      const respuestaTexto = await responderAsistenteMock(txt);
-      const aiMsg = {
-        id: (Date.now() + 1).toString(),
-        sender: "ai",
-        text: respuestaTexto,
-      };
-      setMessages((prev) => [...prev, aiMsg]);
+      const { texto: respuesta, funcionalidades } = await preguntar(
+        aHistorial(conPregunta),
+      );
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-a`,
+          sender: "ai",
+          text: respuesta,
+          funcionalidades,
+        },
+      ]);
     } catch (error) {
-      const errorMsg = {
-        id: (Date.now() + 1).toString(),
-        sender: "ai",
-        text: "Lo siento, ocurrió un problema al procesar tu mensaje.",
-      };
-      setMessages((prev) => [...prev, errorMsg]);
+      console.error("Error del asistente:", error?.code, error?.message);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-e`,
+          sender: "ai",
+          esError: true,
+          text: "No pude responder en este momento. Inténtalo de nuevo.",
+        },
+      ]);
     } finally {
       setCargando(false);
     }
+  };
+
+  // Cada botón lleva a la pantalla de la funcionalidad (si tiene ruta).
+  const abrirFuncionalidad = (id) => {
+    const ruta = buscarFuncionalidad(id)?.ruta;
+    if (ruta) navigation.navigate(...ruta);
   };
 
   return (
@@ -103,11 +105,14 @@ export default function ChatScreen() {
         <View
           style={[styles.container, { paddingTop: insets.top + spacing.xs }]}
         >
-          {/* Lista de Mensajes */}
           <FlatList
+            ref={listaRef}
             data={messages}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.messageList}
+            onContentSizeChange={() =>
+              listaRef.current?.scrollToEnd({ animated: true })
+            }
             renderItem={({ item }) => {
               const isUser = item.sender === "user";
               return (
@@ -121,28 +126,50 @@ export default function ChatScreen() {
                     style={[
                       styles.bubble,
                       isUser ? styles.userBubble : styles.aiBubble,
+                      item.esError && styles.errorBubble,
                     ]}
                   >
                     <Text
                       style={[
                         styles.bubbleText,
                         isUser ? styles.userBubbleText : styles.aiBubbleText,
+                        item.esError && styles.errorText,
                       ]}
                     >
                       {item.text}
                     </Text>
+                    {item.funcionalidades
+                      ?.map((id) => buscarFuncionalidad(id))
+                      .filter((f) => f?.ruta)
+                      .map((f) => (
+                        <Pressable
+                          key={f.id}
+                          style={styles.botonAccion}
+                          onPress={() => abrirFuncionalidad(f.id)}
+                        >
+                          <Text style={styles.botonAccionTexto}>
+                            {f.titulo}
+                          </Text>
+                          <Ionicons
+                            name="arrow-forward"
+                            size={14}
+                            color={colors.primary}
+                          />
+                        </Pressable>
+                      ))}
                   </View>
                 </View>
               );
             }}
           />
 
-          {/* Sugerencias Rápidas */}
-          {messages.length < 3 && (
+          {cargando && <Text style={styles.escribiendo}>Escribiendo...</Text>}
+
+          {messages.length === 1 && (
             <View style={styles.sugerenciasContainer}>
-              {SUGERENCIAS.map((sug, i) => (
+              {SUGERENCIAS.map((sug) => (
                 <Pressable
-                  key={i}
+                  key={sug}
                   style={styles.chipSugerencia}
                   onPress={() => enviarMensaje(sug)}
                 >
@@ -152,7 +179,6 @@ export default function ChatScreen() {
             </View>
           )}
 
-          {/* Caja de Texto para enviar */}
           <View
             style={[styles.inputBar, { paddingBottom: insets.bottom || 12 }]}
           >
@@ -162,6 +188,10 @@ export default function ChatScreen() {
               placeholderTextColor={colors.textSecondary}
               value={inputText}
               onChangeText={setInputText}
+              maxLength={500}
+              editable={!cargando}
+              onSubmitEditing={() => enviarMensaje()}
+              returnKeyType="send"
             />
             <Pressable
               style={[
@@ -252,5 +282,30 @@ const styles = StyleSheet.create({
   },
   sendButtonDisabled: {
     backgroundColor: palette.neutral[300],
+  },
+  errorBubble: {
+    backgroundColor: colors.surface,
+    borderColor: colors.danger,
+  },
+  errorText: { color: colors.danger },
+  botonAccion: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.background,
+  },
+  botonAccionTexto: { fontSize: 12, fontWeight: "600", color: colors.primary },
+  escribiendo: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: 8,
+    fontSize: 11,
+    color: colors.textSecondary,
+    fontStyle: "italic",
   },
 });

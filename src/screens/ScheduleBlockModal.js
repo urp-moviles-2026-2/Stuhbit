@@ -1,705 +1,726 @@
-import React, { useRef } from "react";
+// src/components/organisms/ScheduleBlockModal.js
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
-  TextInput,
   StyleSheet,
+  Modal,
   Pressable,
+  TextInput,
   ScrollView,
-  KeyboardAvoidingView,
+  ActivityIndicator,
   Platform,
+  Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useDispatch } from "react-redux";
-import { useForm, Controller } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigation } from "@react-navigation/native";
 
 import { addBlock } from "../store/scheduleSlice.js";
-import {
-  blockSchema,
-  blockVacio,
-  MATERIAS_PREDEFINIDAS,
-  NIVELES_PRIORIDAD,
-} from "../schemas/blockSchema.js";
-import { colors, palette, radius, fontSize } from "../theme";
+import { insertBloqueRemoto, fetchMisCursos } from "../services/scheduleApi.js";
+import { colors, palette, spacing, fontSize, radius } from "../theme";
 
-const DURACIONES = ["45 min", "1h", "1h 30m", "2h"];
+// Colores para los indicadores de materias utilizando la paleta centralizada
+const COLOR_DOTS = [
+  colors.primary || "#4F46E5",
+  palette.indigo?.[500] || "#6366F1",
+  palette.amber?.[500] || "#F59E0B",
+  palette.emerald?.[500] || "#10B981",
+  palette.pink?.[500] || "#EC4899",
+  palette.purple?.[500] || "#8B5CF6",
+];
 
-export default function ScheduleBlockModal() {
+const DURACIONES = [
+  { id: "45m", label: "45 min", minutes: 45 },
+  { id: "1h", label: "1h", minutes: 60 },
+  { id: "1h30m", label: "1h 30m", minutes: 90 },
+  { id: "2h", label: "2h", minutes: 120 },
+];
+
+function calcularHoraFin(horaInicio = "08:00", duracionMinutos = 60) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(horaInicio.trim());
+  if (!match) return "09:00";
+
+  const horas = Number(match[1]);
+  const minutos = Number(match[2]);
+  if (
+    Number.isNaN(horas) ||
+    Number.isNaN(minutos) ||
+    horas < 0 ||
+    horas > 23 ||
+    minutos < 0 ||
+    minutos > 59
+  ) {
+    return "09:00";
+  }
+
+  const totalMinutos = (horas * 60 + minutos + duracionMinutos) % (24 * 60);
+  const finHoras = String(Math.floor(totalMinutos / 60)).padStart(2, "0");
+  const finMinutos = String(totalMinutos % 60).padStart(2, "0");
+  return `${finHoras}:${finMinutos}`;
+}
+
+export default function ScheduleBlockModal({ visible, onClose }) {
   const dispatch = useDispatch();
   const navigation = useNavigation();
-  const tituloRef = useRef(null);
 
-  const {
-    control,
-    handleSubmit,
-    setValue,
-    watch,
-    reset,
-    formState: { isSubmitting },
-  } = useForm({
-    resolver: zodResolver(blockSchema),
-    defaultValues: blockVacio,
-    mode: "onBlur",
-    reValidateMode: "onChange",
-  });
+  // Estados del Formulario
+  const [titulo, setTitulo] = useState("");
+  const [cursoSeleccionado, setCursoSeleccionado] = useState(null);
+  const [duracionSeleccionada, setDuracionSeleccionada] = useState(
+    DURACIONES[1],
+  ); // por defecto 1h
+  const [horaInicio, setHoraInicio] = useState("10:00");
+  const [horaFin, setHoraFin] = useState(() => calcularHoraFin("10:00", 60));
+  const [prioridad, setPrioridad] = useState("Media"); // 'Normal' | 'Media' | 'Alta'
+  const [notas, setNotas] = useState("");
 
-  const duracionActual = watch("duracionPreset");
+  // Cursos reales desde Supabase
+  const [listaCursos, setListaCursos] = useState([]);
+  const [cargandoCursos, setCargandoCursos] = useState(false);
+  const [guardando, setGuardando] = useState(false);
 
-  const onSubmit = (datos) => {
-    dispatch(
-      addBlock({
-        titulo: datos.titulo,
-        curso: datos.curso,
-        tipo: datos.prioridad === "Alta" ? "examen" : "estudio",
-        dia: "Jueves",
-        horaInicio: datos.horaInicio,
-        horaFin: datos.horaFin,
-        notes: `${datos.tecnica} · Prioridad ${datos.prioridad}`,
-      }),
-    );
-    reset();
-    navigation.goBack();
+  // Recalcula la hora de fin previsto cuando cambia la hora de inicio o la duración seleccionada
+  useEffect(() => {
+    setHoraFin(calcularHoraFin(horaInicio, duracionSeleccionada.minutes));
+  }, [horaInicio, duracionSeleccionada]);
+
+  // Cierre seguro (soporta invocación como Modal o como Pantalla)
+  const cerrarModalOScreen = () => {
+    if (typeof onClose === "function") {
+      onClose();
+    } else if (navigation && typeof navigation.goBack === "function") {
+      navigation.goBack();
+    }
   };
 
-  const handleSelectDuracion = (dur) => {
-    setValue("duracionPreset", dur);
-    if (dur === "45 min") setValue("horaFin", "12:15");
-    if (dur === "1h") setValue("horaFin", "12:30");
-    if (dur === "1h 30m") setValue("horaFin", "13:00");
-    if (dur === "2h") setValue("horaFin", "13:30");
+  useEffect(() => {
+    if (visible !== false) {
+      cargarCursosDinamicos();
+    }
+  }, [visible]);
+
+  const cargarCursosDinamicos = async () => {
+    try {
+      setCargandoCursos(true);
+      const cursosBD = await fetchMisCursos();
+      setListaCursos(cursosBD);
+      if (cursosBD.length > 0) {
+        setCursoSeleccionado(cursosBD[0]);
+      } else {
+        setCursoSeleccionado(null);
+      }
+    } catch (err) {
+      console.error("Error al cargar lista de cursos:", err);
+    } finally {
+      setCargandoCursos(false);
+    }
+  };
+
+  const handleGuardarBloque = async () => {
+    if (!titulo.trim()) {
+      const msg = "Por favor ingresa el título o meta del bloque.";
+      Platform.OS === "web"
+        ? window.alert(msg)
+        : Alert.alert("Campo Requerido", msg);
+      return;
+    }
+
+    if (!cursoSeleccionado) {
+      const msg = "Debes seleccionar una asignatura.";
+      Platform.OS === "web"
+        ? window.alert(msg)
+        : Alert.alert("Asignatura requerida", msg);
+      return;
+    }
+
+    try {
+      setGuardando(true);
+
+      const nuevoBloquePayload = {
+        titulo: titulo.trim(),
+        curso: cursoSeleccionado.code || cursoSeleccionado.name,
+        course_id: cursoSeleccionado.id,
+        horaInicio,
+        horaFin,
+        dia: "Hoy",
+        notes: notas.trim(),
+        type: prioridad === "Alta" ? "examen" : "estudio",
+        status: "pendiente",
+      };
+
+      const bloqueRemoto = await insertBloqueRemoto(nuevoBloquePayload);
+      dispatch(addBlock(bloqueRemoto));
+
+      // Reset y cerrar seguro
+      setTitulo("");
+      setNotas("");
+      cerrarModalOScreen();
+    } catch (err) {
+      console.error("Error al crear bloque:", err);
+      const errorMsg = err.message || "No se pudo crear el bloque de estudio.";
+      Platform.OS === "web"
+        ? window.alert(errorMsg)
+        : Alert.alert("Error", errorMsg);
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const handleIrASincronizar = () => {
+    cerrarModalOScreen();
+    navigation.navigate("SyncCalendar");
   };
 
   return (
-    <View style={styles.backdrop}>
-      {/* Zona táctil para cerrar tocando el fondo oscuro */}
-      <Pressable
-        style={styles.dismissOverlay}
-        onPress={() => navigation.goBack()}
-      />
+    <Modal
+      visible={visible !== undefined ? visible : true}
+      animationType="slide"
+      transparent={true}
+      onRequestClose={cerrarModalOScreen}
+    >
+      <View style={styles.backdrop}>
+        <View style={styles.modalCard}>
+          {/* Top Handle Bar */}
+          <View style={styles.handleBar} />
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.sheetWrapper}
-      >
-        <View style={styles.sheetContent}>
-          {/* Tirador superior */}
-          <View style={styles.topHandleBar} />
+          {/* Encabezado con Botón Cerrar */}
+          <View style={styles.headerRow}>
+            <View>
+              <Text style={styles.modalTitle}>Añadir Bloque de Estudio</Text>
+              <Text style={styles.modalSubtitle}>
+                Programa una sesión enfocada o sincroniza con tu horario
+              </Text>
+            </View>
+            <Pressable style={styles.closeBtn} onPress={cerrarModalOScreen}>
+              <Ionicons
+                name="close-outline"
+                size={20}
+                color={palette.neutral?.[700] || "#334155"}
+              />
+            </Pressable>
+          </View>
 
           <ScrollView
             showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.scrollInside}
+            contentContainerStyle={styles.formScroll}
           >
-            {/* Cabecera del Bottom Sheet */}
-            <View style={styles.headerRow}>
-              <View style={styles.headerTexts}>
-                <Text style={styles.modalTitle}>Añadir Bloque de Estudio</Text>
-                <Text style={styles.modalSubtitle}>
-                  Programa una sesión enfocada o sincroniza con tu horario
+            {/* 1. Materia / Asignatura */}
+            <View style={styles.sectionRowHeader}>
+              <Text style={styles.fieldLabel}>Materia / Asignatura</Text>
+              <Text style={styles.requiredText}>Requerido</Text>
+            </View>
+
+            {cargandoCursos ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.primary}
+                style={{ marginVertical: 10 }}
+              />
+            ) : listaCursos.length === 0 ? (
+              <View style={styles.noCoursesBox}>
+                <Text style={styles.noCoursesText}>
+                  No tienes asignaturas registradas.
                 </Text>
+                <Pressable
+                  style={styles.btnSyncInline}
+                  onPress={handleIrASincronizar}
+                >
+                  <Ionicons
+                    name="cloud-download-outline"
+                    size={15}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.btnSyncInlineText}>
+                    Sincronizar con calendario
+                  </Text>
+                </Pressable>
               </View>
-              <Pressable
-                onPress={() => navigation.goBack()}
-                style={({ pressed }) => [
-                  styles.closeBtn,
-                  pressed && { opacity: 0.7 },
-                ]}
-                hitSlop={10}
+            ) : (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.pillsScroll}
               >
-                <Ionicons name="close" size={20} color={palette.neutral[700]} />
-              </Pressable>
-            </View>
-
-            {/* Materia / Asignatura */}
-            <View style={styles.section}>
-              <View style={styles.sectionLabelRow}>
-                <Text style={styles.fieldLabel}>Materia / Asignatura</Text>
-                <Text style={styles.requiredText}>Requerido</Text>
-              </View>
-              <Controller
-                control={control}
-                name="curso"
-                render={({
-                  field: { value, onChange },
-                  fieldState: { error },
-                }) => (
-                  <View>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      style={styles.chipsScroll}
-                    >
-                      <View style={styles.chipsRow}>
-                        {MATERIAS_PREDEFINIDAS.map((mat) => {
-                          const isSelected = value === mat.label;
-                          return (
-                            <Pressable
-                              key={mat.id}
-                              onPress={() => onChange(mat.label)}
-                              style={[
-                                styles.subjectChip,
-                                isSelected && styles.subjectChipSelected,
-                              ]}
-                            >
-                              <View
-                                style={[
-                                  styles.chipColorDot,
-                                  {
-                                    backgroundColor: isSelected
-                                      ? palette.white
-                                      : mat.color,
-                                  },
-                                ]}
-                              />
-                              <Text
-                                style={[
-                                  styles.subjectChipText,
-                                  isSelected && styles.subjectChipTextSelected,
-                                ]}
-                              >
-                                {mat.label}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </ScrollView>
-                    {error && (
-                      <Text style={styles.errorText}>{error.message}</Text>
-                    )}
-                  </View>
-                )}
-              />
-            </View>
-
-            {/* Título o Meta */}
-            <View style={styles.section}>
-              <Text style={styles.fieldLabel}>Título o Meta del Bloque</Text>
-              <Controller
-                control={control}
-                name="titulo"
-                render={({
-                  field: { value, onChange, onBlur },
-                  fieldState: { error },
-                }) => (
-                  <View>
-                    <View
-                      style={[styles.inputBox, error && styles.inputBoxError]}
-                    >
-                      <Ionicons
-                        name="create-outline"
-                        size={18}
-                        color={palette.neutral[500]}
-                      />
-                      <TextInput
-                        ref={tituloRef}
-                        value={value}
-                        onChangeText={onChange}
-                        onBlur={onBlur}
-                        placeholder="Derivadas Parciales y Guía 4"
-                        placeholderTextColor={palette.neutral[400]}
-                        style={styles.textInput}
-                        returnKeyType="done"
-                      />
-                    </View>
-                    {error && (
-                      <Text style={styles.errorText}>{error.message}</Text>
-                    )}
-                  </View>
-                )}
-              />
-            </View>
-
-            {/* Horario & Duración */}
-            <View style={styles.section}>
-              <Text style={styles.fieldLabel}>Horario & Duración Estimada</Text>
-              <View style={styles.timeInputsRow}>
-                <Controller
-                  control={control}
-                  name="horaInicio"
-                  render={({ field: { value, onChange, onBlur } }) => (
-                    <View style={styles.timeCard}>
-                      <View style={styles.timeCardTexts}>
-                        <Text style={styles.timeCardLabel}>Inicio</Text>
-                        <TextInput
-                          value={value}
-                          onChangeText={onChange}
-                          onBlur={onBlur}
-                          style={styles.timeCardValue}
-                          keyboardType="numbers-and-punctuation"
-                          maxLength={5}
-                        />
-                      </View>
-                      <View style={styles.clockIconCircle}>
-                        <Ionicons
-                          name="time-outline"
-                          size={16}
-                          color={colors.primary}
-                        />
-                      </View>
-                    </View>
-                  )}
-                />
-
-                <Controller
-                  control={control}
-                  name="horaFin"
-                  render={({
-                    field: { value, onChange, onBlur },
-                    fieldState: { error },
-                  }) => (
-                    <View
-                      style={[styles.timeCard, error && styles.timeCardError]}
-                    >
-                      <View style={styles.timeCardTexts}>
-                        <Text style={styles.timeCardLabel}>Fin previsto</Text>
-                        <TextInput
-                          value={value}
-                          onChangeText={onChange}
-                          onBlur={onBlur}
-                          style={styles.timeCardValue}
-                          keyboardType="numbers-and-punctuation"
-                          maxLength={5}
-                        />
-                      </View>
-                      <View style={styles.clockIconCircle}>
-                        <Ionicons
-                          name="refresh-outline"
-                          size={16}
-                          color={colors.primary}
-                        />
-                      </View>
-                    </View>
-                  )}
-                />
-              </View>
-
-              <View style={styles.durationRow}>
-                {DURACIONES.map((dur) => {
-                  const isSelected = duracionActual === dur;
+                {listaCursos.map((curso, index) => {
+                  const isSelected = cursoSeleccionado?.id === curso.id;
+                  const dotColor = COLOR_DOTS[index % COLOR_DOTS.length];
                   return (
                     <Pressable
-                      key={dur}
-                      onPress={() => handleSelectDuracion(dur)}
+                      key={curso.id}
                       style={[
-                        styles.durationPill,
-                        isSelected && styles.durationPillSelected,
+                        styles.materiaPill,
+                        isSelected && styles.activeMateriaPill,
                       ]}
+                      onPress={() => setCursoSeleccionado(curso)}
                     >
+                      <View
+                        style={[
+                          styles.colorDot,
+                          {
+                            backgroundColor: isSelected
+                              ? palette.white
+                              : dotColor,
+                          },
+                        ]}
+                      />
                       <Text
                         style={[
-                          styles.durationPillText,
-                          isSelected && styles.durationPillTextSelected,
+                          styles.materiaPillText,
+                          isSelected && styles.activeMateriaPillText,
                         ]}
                       >
-                        {dur}
+                        {curso.name}
                       </Text>
                     </Pressable>
                   );
                 })}
-              </View>
-            </View>
+              </ScrollView>
+            )}
 
-            {/* Modo de Enfoque */}
-            <View style={styles.section}>
-              <Text style={styles.fieldLabel}>Modo de Enfoque</Text>
-              <View style={styles.focusModeCard}>
-                <View style={styles.focusModeIconBox}>
-                  <Ionicons
-                    name="stopwatch-outline"
-                    size={18}
-                    color={palette.secondary[700]}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.focusModeSub}>Técnica</Text>
-                  <Text style={styles.focusModeTitle}>Pomodoro (3x25)</Text>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={16}
-                  color={palette.neutral[400]}
-                />
-              </View>
-            </View>
-
-            {/* Prioridad */}
-            <View style={styles.section}>
-              <Text style={styles.fieldLabel}>Nivel de Prioridad</Text>
-              <Controller
-                control={control}
-                name="prioridad"
-                render={({ field: { value, onChange } }) => (
-                  <View style={styles.priorityRow}>
-                    {NIVELES_PRIORIDAD.map((p) => {
-                      const isSelected = value === p;
-                      const isAlta = p === "Alta";
-                      return (
-                        <Pressable
-                          key={p}
-                          onPress={() => onChange(p)}
-                          style={[
-                            styles.priorityPill,
-                            isSelected &&
-                              !isAlta &&
-                              styles.priorityPillSelected,
-                            isSelected && isAlta && styles.priorityPillAlta,
-                          ]}
-                        >
-                          <View
-                            style={[
-                              styles.chipColorDot,
-                              {
-                                backgroundColor: isAlta
-                                  ? palette.tertiary[700]
-                                  : p === "Media"
-                                    ? palette.tertiary[500]
-                                    : palette.neutral[500],
-                              },
-                            ]}
-                          />
-                          <Text
-                            style={[
-                              styles.priorityPillText,
-                              isSelected && isAlta && styles.priorityTextAlta,
-                            ]}
-                          >
-                            {p}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                )}
+            {/* 2. Título o Meta del Bloque */}
+            <Text style={styles.fieldLabel}>Título o Meta del Bloque</Text>
+            <View style={styles.inputIconWrapper}>
+              <Ionicons
+                name="create-outline"
+                size={18}
+                color={palette.neutral?.[500] || "#64748B"}
+                style={styles.inputIcon}
+              />
+              <TextInput
+                style={styles.textInputWithIcon}
+                placeholder="Derivadas Parciales y Guía 4"
+                placeholderTextColor={palette.neutral?.[400] || "#94A3B8"}
+                value={titulo}
+                onChangeText={setTitulo}
               />
             </View>
 
-            {/* Botones de acción */}
-            <View style={styles.actionButtons}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.primarySubmitBtn,
-                  pressed && { opacity: 0.9 },
-                  isSubmitting && { opacity: 0.6 },
-                ]}
-                onPress={handleSubmit(onSubmit)}
-                disabled={isSubmitting}
-              >
+            {/* 3. Horario & Duración Estimada */}
+            <Text style={styles.fieldLabel}>Horario & Duración Estimada</Text>
+            <View style={styles.timeInputsRow}>
+              {/* Inicio */}
+              <View style={styles.timeCard}>
+                <View>
+                  <Text style={styles.timeCardLabel}>Inicio</Text>
+                  <TextInput
+                    style={styles.timeCardInput}
+                    value={horaInicio}
+                    onChangeText={setHoraInicio}
+                  />
+                </View>
                 <Ionicons
-                  name="add-circle-outline"
+                  name="time-outline"
                   size={20}
-                  color={palette.white}
+                  color={colors.primary}
                 />
-                <Text style={styles.primarySubmitBtnText}>
-                  {isSubmitting ? "Creando..." : "Crear Bloque de Estudio"}
+              </View>
+
+              {/* Fin Previsto */}
+              <View style={styles.timeCard}>
+                <View>
+                  <Text style={styles.timeCardLabel}>Fin previsto</Text>
+                  <TextInput
+                    style={styles.timeCardInput}
+                    value={horaFin}
+                    onChangeText={setHoraFin}
+                  />
+                </View>
+                <Ionicons
+                  name="refresh-outline"
+                  size={20}
+                  color={colors.primary}
+                />
+              </View>
+            </View>
+
+            {/* Chips de duración rápida */}
+            <View style={styles.durationsRow}>
+              {DURACIONES.map((durItem) => {
+                const isAct = duracionSeleccionada.id === durItem.id;
+                return (
+                  <Pressable
+                    key={durItem.id}
+                    style={[styles.durChip, isAct && styles.activeDurChip]}
+                    onPress={() => setDuracionSeleccionada(durItem)}
+                  >
+                    <Text
+                      style={[
+                        styles.durChipText,
+                        isAct && styles.activeDurChipText,
+                      ]}
+                    >
+                      {durItem.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* 4. Nivel de Prioridad */}
+            <Text style={styles.fieldLabel}>Nivel de Prioridad</Text>
+            <View style={styles.priorityRow}>
+              {/* Normal */}
+              <Pressable
+                style={[
+                  styles.priorityBtn,
+                  prioridad === "Normal" && styles.activePriorityNormal,
+                ]}
+                onPress={() => setPrioridad("Normal")}
+              >
+                <View
+                  style={[styles.priorityDot, { backgroundColor: "#6B7280" }]}
+                />
+                <Text
+                  style={[
+                    styles.priorityText,
+                    prioridad === "Normal" && styles.activePriorityText,
+                  ]}
+                >
+                  Normal
                 </Text>
               </Pressable>
 
+              {/* Media */}
               <Pressable
-                onPress={() => navigation.goBack()}
-                style={({ pressed }) => [
-                  styles.draftBtn,
-                  pressed && { opacity: 0.7 },
+                style={[
+                  styles.priorityBtn,
+                  prioridad === "Media" && styles.activePriorityMedia,
                 ]}
+                onPress={() => setPrioridad("Media")}
               >
-                <Text style={styles.draftBtnText}>Guardar como borrador</Text>
+                <View
+                  style={[styles.priorityDot, { backgroundColor: "#F59E0B" }]}
+                />
+                <Text
+                  style={[
+                    styles.priorityText,
+                    prioridad === "Media" && styles.activePriorityText,
+                  ]}
+                >
+                  Media
+                </Text>
+              </Pressable>
+
+              {/* Alta */}
+              <Pressable
+                style={[
+                  styles.priorityBtn,
+                  prioridad === "Alta" && styles.activePriorityAlta,
+                ]}
+                onPress={() => setPrioridad("Alta")}
+              >
+                <View
+                  style={[styles.priorityDot, { backgroundColor: "#D97706" }]}
+                />
+                <Text
+                  style={[
+                    styles.priorityText,
+                    prioridad === "Alta" && styles.activePriorityText,
+                  ]}
+                >
+                  Alta
+                </Text>
               </Pressable>
             </View>
           </ScrollView>
+
+          {/* Botón Principal y Borrador */}
+          <View style={styles.footerContainer}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.btnCrear,
+                pressed && styles.btnPressed,
+                guardando && styles.btnDisabled,
+              ]}
+              onPress={handleGuardarBloque}
+              disabled={guardando}
+            >
+              {guardando ? (
+                <ActivityIndicator color={palette.white} />
+              ) : (
+                <>
+                  <Ionicons
+                    name="add-circle-outline"
+                    size={22}
+                    color={palette.white}
+                  />
+                  <Text style={styles.btnCrearText}>
+                    Crear Bloque de Estudio
+                  </Text>
+                </>
+              )}
+            </Pressable>
+
+            <Pressable onPress={cerrarModalOScreen} style={styles.btnBorrador}>
+              <Text style={styles.btnBorradorText}>Guardar como borrador</Text>
+            </Pressable>
+          </View>
         </View>
-      </KeyboardAvoidingView>
-    </View>
+      </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)", // Fondo oscurecido para ver ScheduleScreen detrás
+    backgroundColor: "rgba(15, 23, 42, 0.4)",
     justifyContent: "flex-end",
   },
-  dismissOverlay: {
-    flex: 1,
+  modalCard: {
+    backgroundColor: colors.surface || palette.white,
+    borderTopLeftRadius: radius.xl ?? 32,
+    borderTopRightRadius: radius.xl ?? 32,
+    paddingHorizontal: spacing.md ?? 20,
+    paddingTop: spacing.xs ?? 12,
+    paddingBottom: spacing.lg ?? 24,
+    maxHeight: "90%",
   },
-  sheetWrapper: {
-    maxHeight: "88%", // Ocupa hasta el 88% inferior de la pantalla
-  },
-  sheetContent: {
-    backgroundColor: palette.white,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: 12,
-    paddingHorizontal: 20,
-    paddingBottom: Platform.OS === "ios" ? 34 : 20,
-  },
-  topHandleBar: {
-    width: 44,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: palette.neutral[300],
+  handleBar: {
+    width: 48,
+    height: 5,
+    backgroundColor: colors.border || "#CBD5E1",
+    borderRadius: radius.xs ?? 3,
     alignSelf: "center",
-    marginBottom: 14,
-  },
-  scrollInside: {
-    paddingBottom: 20,
+    marginBottom: spacing.sm ?? 16,
   },
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 16,
-  },
-  headerTexts: {
-    flex: 1,
-    paddingRight: 10,
+    marginBottom: spacing.sm ?? 16,
   },
   modalTitle: {
-    fontSize: fontSize.md || 17,
+    fontSize: fontSize.lg ?? 18,
     fontWeight: "800",
-    color: colors.text,
+    color: colors.text || "#0F172A",
   },
   modalSubtitle: {
-    fontSize: 11,
-    color: colors.textSecondary,
+    fontSize: fontSize.xs ?? 12,
+    color: colors.textSecondary || "#64748B",
     marginTop: 2,
-    lineHeight: 16,
   },
   closeBtn: {
     width: 32,
     height: 32,
-    borderRadius: 16,
-    backgroundColor: "#F1F5F9",
+    borderRadius: radius.full ?? 16,
+    backgroundColor: colors.background || "#F1F5F9",
     alignItems: "center",
     justifyContent: "center",
   },
-  section: {
-    marginBottom: 14,
+  formScroll: {
+    gap: spacing.xs ?? 12,
+    paddingBottom: spacing.xs ?? 12,
   },
-  sectionLabelRow: {
+  sectionRowHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 6,
   },
   fieldLabel: {
-    fontSize: fontSize.xs || 12,
+    fontSize: fontSize.xs ?? 13,
     fontWeight: "700",
-    color: colors.text,
-    marginBottom: 6,
+    color: colors.text || "#0F172A",
+    marginTop: 4,
   },
   requiredText: {
-    fontSize: 10,
-    color: colors.textSecondary,
-    fontWeight: "500",
+    fontSize: fontSize.xxs ?? 11,
+    color: colors.textSecondary || "#64748B",
   },
-  chipsScroll: {
-    marginHorizontal: -4,
-  },
-  chipsRow: {
-    flexDirection: "row",
+  pillsScroll: {
     gap: 8,
-    paddingHorizontal: 4,
+    paddingVertical: 4,
   },
-  subjectChip: {
+  materiaPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F1F5F9",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: radius.full || 9999,
+    backgroundColor: colors.background || "#F1F5F9",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: radius.full ?? 20,
+    gap: 8,
+  },
+  activeMateriaPill: {
+    backgroundColor: colors.primary || "#4F46E5",
+  },
+  colorDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  materiaPillText: {
+    fontSize: fontSize.xs ?? 13,
+    fontWeight: "700",
+    color: palette.neutral?.[700] || "#334155",
+  },
+  activeMateriaPillText: {
+    color: palette.white,
+  },
+  noCoursesBox: {
+    padding: spacing.sm ?? 12,
+    backgroundColor: palette.primary?.[50] || "#EEF2FF",
+    borderRadius: radius.md ?? 12,
+    alignItems: "center",
     gap: 6,
   },
-  subjectChipSelected: {
-    backgroundColor: colors.primary,
+  noCoursesText: {
+    fontSize: fontSize.xs ?? 12,
+    color: colors.textSecondary || "#475569",
   },
-  chipColorDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
-  subjectChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: palette.neutral[700],
-  },
-  subjectChipTextSelected: {
-    color: palette.white,
-    fontWeight: "700",
-  },
-  inputBox: {
+  btnSyncInline: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F4F7FC",
-    borderRadius: radius.lg || 14,
-    paddingHorizontal: 14,
-    height: 48,
-    gap: 10,
+    gap: 4,
   },
-  inputBoxError: {
+  btnSyncInlineText: {
+    fontSize: fontSize.xs ?? 12,
+    fontWeight: "700",
+    color: colors.primary,
+  },
+  inputIconWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.background || "#F8FAFC",
     borderWidth: 1,
-    borderColor: colors.danger,
+    borderColor: colors.border || "#F1F5F9",
+    borderRadius: radius.lg ?? 16,
+    paddingHorizontal: 14,
+    height: 52,
   },
-  textInput: {
+  inputIcon: {
+    marginRight: 10,
+  },
+  textInputWithIcon: {
     flex: 1,
-    fontSize: fontSize.xs || 13,
-    color: colors.text,
+    fontSize: fontSize.sm ?? 14,
+    color: colors.text || "#0F172A",
     fontWeight: "500",
-  },
-  errorText: {
-    fontSize: 11,
-    color: colors.danger,
-    marginTop: 4,
   },
   timeInputsRow: {
     flexDirection: "row",
     gap: 12,
-    marginBottom: 8,
   },
   timeCard: {
     flex: 1,
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#F4F7FC",
-    borderRadius: radius.lg || 14,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  timeCardError: {
+    alignItems: "center",
+    backgroundColor: colors.background || "#F8FAFC",
     borderWidth: 1,
-    borderColor: colors.danger,
-  },
-  timeCardTexts: {
-    flex: 1,
+    borderColor: colors.border || "#F1F5F9",
+    borderRadius: radius.lg ?? 16,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
   timeCardLabel: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: colors.textSecondary,
+    fontSize: fontSize.xxs ?? 11,
+    fontWeight: "700",
+    color: colors.textSecondary || "#64748B",
   },
-  timeCardValue: {
-    fontSize: 14,
+  timeCardInput: {
+    fontSize: fontSize.md ?? 16,
     fontWeight: "800",
-    color: colors.text,
-    marginTop: 1,
+    color: colors.text || "#0F172A",
+    marginTop: 2,
     padding: 0,
   },
-  clockIconCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: palette.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  durationRow: {
+  durationsRow: {
     flexDirection: "row",
+    justifyContent: "space-between",
     gap: 8,
   },
-  durationPill: {
+  durChip: {
     flex: 1,
-    backgroundColor: "#F4F7FC",
-    paddingVertical: 7,
-    borderRadius: 10,
+    backgroundColor: colors.background || "#F8FAFC",
+    paddingVertical: 10,
+    borderRadius: radius.md ?? 12,
     alignItems: "center",
-    justifyContent: "center",
   },
-  durationPillSelected: {
-    backgroundColor: colors.primary,
+  activeDurChip: {
+    backgroundColor: colors.primary || "#4F46E5",
   },
-  durationPillText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: palette.neutral[700],
+  durChipText: {
+    fontSize: fontSize.xs ?? 12,
+    fontWeight: "700",
+    color: colors.textSecondary || "#475569",
   },
-  durationPillTextSelected: {
+  activeDurChipText: {
     color: palette.white,
-    fontWeight: "700",
-  },
-  focusModeCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F4F7FC",
-    borderRadius: radius.lg || 14,
-    padding: 10,
-    gap: 10,
-  },
-  focusModeIconBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    backgroundColor: palette.secondary[50],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  focusModeSub: {
-    fontSize: 9,
-    fontWeight: "600",
-    color: colors.textSecondary,
-  },
-  focusModeTitle: {
-    fontSize: fontSize.xs || 12,
-    fontWeight: "700",
-    color: colors.text,
-    marginTop: 1,
   },
   priorityRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: 10,
   },
-  priorityPill: {
+  priorityBtn: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F4F7FC",
-    paddingVertical: 8,
-    borderRadius: 10,
-    gap: 6,
+    backgroundColor: colors.background || "#F8FAFC",
+    paddingVertical: 12,
+    borderRadius: radius.md ?? 12,
+    gap: 8,
   },
-  priorityPillSelected: {
+  priorityDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  priorityText: {
+    fontSize: fontSize.xs ?? 13,
+    fontWeight: "700",
+    color: colors.textSecondary || "#475569",
+  },
+  activePriorityNormal: {
     backgroundColor: "#E2E8F0",
   },
-  priorityPillAlta: {
-    backgroundColor: "#FED7AA",
+  activePriorityMedia: {
+    backgroundColor: "#FEF3C7",
   },
-  priorityPillText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: palette.neutral[700],
+  activePriorityAlta: {
+    backgroundColor: "#FFEDD5",
   },
-  priorityTextAlta: {
-    color: palette.tertiary[900],
-    fontWeight: "800",
+  activePriorityText: {
+    color: colors.text || "#0F172A",
   },
-  actionButtons: {
-    marginTop: 6,
+  footerContainer: {
+    marginTop: spacing.xs ?? 12,
     gap: 10,
-    alignItems: "center",
   },
-  primarySubmitBtn: {
-    width: "100%",
-    backgroundColor: colors.primary,
+  btnCrear: {
+    backgroundColor: colors.primary || "#4F46E5",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 13,
-    borderRadius: radius.lg || 16,
+    paddingVertical: 14,
+    borderRadius: radius.full ?? 20,
     gap: 8,
+    shadowColor: colors.primary || "#4F46E5",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  primarySubmitBtnText: {
+  btnPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.98 }],
+  },
+  btnDisabled: {
+    backgroundColor: palette.neutral?.[400] || "#94A3B8",
+  },
+  btnCrearText: {
     color: palette.white,
+    fontSize: fontSize.sm ?? 15,
+    fontWeight: "800",
+  },
+  btnBorrador: {
+    alignItems: "center",
+    paddingVertical: 4,
+  },
+  btnBorradorText: {
+    fontSize: fontSize.xs ?? 12,
     fontWeight: "700",
-    fontSize: fontSize.sm || 14,
-  },
-  draftBtn: {
-    paddingVertical: 2,
-  },
-  draftBtnText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: colors.textSecondary,
+    color: colors.textSecondary || "#64748B",
   },
 });

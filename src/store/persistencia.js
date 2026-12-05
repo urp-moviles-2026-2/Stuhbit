@@ -1,3 +1,4 @@
+// src/store/persistencia.js
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const STORAGE_KEY = "stuhbit/v1";
@@ -13,20 +14,26 @@ export async function cargarBloques() {
 }
 
 export function suscribirPersistencia(store) {
-  let ultimoEstado = store.getState().schedule.items;
+  const inicial = store.getState().schedule;
+  let ultimo = {
+    items: inicial.items,
+    totalFocusSeconds: inicial.totalFocusSeconds,
+  };
+
   store.subscribe(() => {
-    const estadoActual = store.getState().schedule.items;
-    if (estadoActual !== ultimoEstado) {
-      ultimoEstado = estadoActual;
-
-      console.log(
-        "ESTADO ACTUAL DEL STORE:",
-        JSON.stringify(store.getState(), null, 2),
-      );
-
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(estadoActual)).catch(
-        (e) => console.warn("Error al guardar en AsyncStorage", e),
-      );
+    const { items, totalFocusSeconds } = store.getState().schedule;
+    if (
+      items === ultimo.items &&
+      totalFocusSeconds === ultimo.totalFocusSeconds
+    ) {
+      return;
     }
+
+    ultimo = { items, totalFocusSeconds };
+
+    AsyncStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ items, totalFocusSeconds }),
+    ).catch((e) => console.warn("Error al guardar en AsyncStorage", e));
   });
 }

@@ -3,8 +3,15 @@ import React from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, palette, radius, fontSize, spacing } from "../../theme";
+import { STATUS } from "../../store/scheduleSlice.js";
 
-export function TimelineItem({ block, onPressBlock }) {
+export function TimelineItem({
+  block,
+  status,
+  onPressBlock,
+  onToggleComplete,
+  onOpenPomodoro,
+}) {
   if (!block) return null;
 
   // Normalización de datos para soportar Redux + Mocks
@@ -15,52 +22,87 @@ export function TimelineItem({ block, onPressBlock }) {
   const courseCode = block.codigoCurso || block.courseCode || "#STU-101";
   const description = block.descripcion || block.description || "";
   const location = block.ubicacion || block.location || "";
-  const isCompleted = block.status === "completado";
+
+  const current = status ?? block.status ?? STATUS.PENDIENTE;
+  const isCompleted = current === STATUS.COMPLETADO;
+  const isActive = current === STATUS.EN_CURSO;
+  const statusLabel = isCompleted
+    ? "Completado"
+    : isActive
+      ? "En curso"
+      : "Pendiente";
 
   return (
     <View style={styles.rowWrapper}>
       {/* Indicador lateral de línea de tiempo */}
       <View style={styles.timelineTrack}>
-        <View style={[styles.statusDot, isCompleted && styles.completedDot]}>
+        <Pressable
+          onPress={onToggleComplete}
+          hitSlop={10}
+          style={[
+            styles.statusDot,
+            isCompleted && styles.completedDot,
+            isActive && styles.activeDot,
+          ]}
+        >
           <Ionicons
             name={isCompleted ? "checkmark" : "ellipse"}
             size={10}
-            color={isCompleted ? "#FFFFFF" : palette.neutral[400]}
+            color={
+              isCompleted
+                ? "#FFFFFF"
+                : isActive
+                  ? colors.primary
+                  : palette.neutral[400]
+            }
           />
-        </View>
+        </Pressable>
         <View style={styles.trackLine} />
       </View>
 
       {/* Tarjeta interactiva del bloque */}
       <Pressable
+        onPress={onPressBlock}
         style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-        onPress={() => onPressBlock && onPressBlock(block)}
       >
         <View style={styles.cardHeader}>
           <View style={styles.timeRow}>
             <Ionicons
               name="time-outline"
-              size={14}
+              size={12}
               color={colors.textSecondary}
             />
             <Text style={styles.timeText}>
               {startTime} - {endTime}
             </Text>
           </View>
-          <View
-            style={[
-              styles.statusBadge,
-              isCompleted ? styles.completedBadge : styles.pendingBadge,
-            ]}
-          >
-            <Text
+
+          <View style={styles.headerRightGroup}>
+            <View
               style={[
-                styles.statusBadgeText,
-                isCompleted ? styles.completedText : styles.pendingText,
+                styles.statusBadge,
+                isCompleted ? styles.completedBadge : styles.pendingBadge,
               ]}
             >
-              {isCompleted ? "Completado" : "Pendiente"}
-            </Text>
+              <Text
+                style={[
+                  styles.statusBadgeText,
+                  isCompleted ? styles.completedText : styles.pendingText,
+                ]}
+              >
+                {statusLabel}
+              </Text>
+            </View>
+
+            {onOpenPomodoro && !isCompleted ? (
+              <Pressable onPress={onOpenPomodoro} hitSlop={8}>
+                <Ionicons
+                  name="timer-outline"
+                  size={18}
+                  color={colors.primary}
+                />
+              </Pressable>
+            ) : null}
           </View>
         </View>
 
@@ -120,6 +162,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#059669",
     borderColor: "#059669",
   },
+  activeDot: {
+    borderColor: colors.primary,
+  },
   trackLine: {
     position: "absolute",
     top: 34,
@@ -144,6 +189,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 6,
+  },
+  headerRightGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   timeRow: {
     flexDirection: "row",

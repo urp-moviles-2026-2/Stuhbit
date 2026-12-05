@@ -34,16 +34,13 @@ import FocusSuccessScreen from "./src/screens/FocusSuccessScreen.js";
 import ContactoScreen from "./src/screens/ContactoScreen.js";
 import ChatScreen from "./src/screens/ChatScreen.js";
 import SyncCalendarScreen from "./src/screens/SyncCalendarScreen.js";
+import NoteDetailScreen from "./src/screens/NoteDetailScreen.js";
 
 import { colors } from "./src/theme/colors.js";
-import * as Sentry from "@sentry/react-native";
 
-Sentry.init({
-  dsn: "https://c8496136e4a9a30d52f28f9c03ec3c7e@o4512528095051776.ingest.us.sentry.io/4512528133390336",
-  sendDefaultPii: true,
-  enableLogs: true,
-  enableInExpoDevelopment: true,
-});
+import { initSentry, wrapApp } from "./src/utils/sentry.js";
+
+initSentry();
 
 const useEstaLogueado = () => useSesion().estaLogueado;
 const useNoEstaLogueado = () => !useSesion().estaLogueado;
@@ -55,7 +52,9 @@ const CronogramaStack = createNativeStackNavigator({
 
 const ApuntesStack = createNativeStackNavigator({
   screenOptions: { headerShown: false },
-  screens: { Apuntes: { screen: NotesScreen } },
+  screens: {
+    Apuntes: { screen: NotesScreen },
+  },
 });
 
 const CalendarioStack = createNativeStackNavigator({
@@ -205,6 +204,13 @@ const RootStack = createNativeStackNavigator({
         headerBackTitleVisible: false,
       },
     },
+    DetalleApunte: {
+      if: useEstaLogueado,
+      screen: NoteDetailScreen,
+      options: {
+        headerShown: false,
+      },
+    },
   },
 });
 
@@ -212,7 +218,7 @@ const Navigation = createStaticNavigation(RootStack);
 
 suscribirPersistencia(store);
 
-export default Sentry.wrap(function App() {
+export default wrapApp(function App() {
   useEffect(() => {
     cargarBloques().then((items) => {
       if (items) {
