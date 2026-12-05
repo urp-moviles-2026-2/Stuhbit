@@ -31,7 +31,7 @@ export default function SyncCalendarScreen() {
   const [loading, setLoading] = useState(false);
 
   const handleSincronizarGoogleConSupabase = async () => {
-    console.log("👆 PRESSABLE GOOGLE PULSADO");
+    if (__DEV__) console.log("👆 PRESSABLE GOOGLE PULSADO");
     setLoading(true);
     try {
       // 1. Intentar obtener el token guardado en sesión
@@ -39,9 +39,10 @@ export default function SyncCalendarScreen() {
 
       // 2. Si no existe, invocar OAuth de Google y usar el token retornado directamente
       if (!token) {
-        console.log(
-          "No se encontró provider_token activo. Iniciando Google OAuth...",
-        );
+        if (__DEV__)
+          console.log(
+            "No se encontró provider_token activo. Iniciando Google OAuth...",
+          );
         const authRes = await iniciarSesionConGoogle();
 
         // Capturar el providerToken retornado por la respuesta de auth
@@ -56,9 +57,10 @@ export default function SyncCalendarScreen() {
         }
       }
 
-      console.log(
-        "🔍 [Google API] Iniciando consulta de asignaturas con Token de Google...",
-      );
+      if (__DEV__)
+        console.log(
+          "🔍 [Google API] Iniciando consulta de asignaturas con Token de Google...",
+        );
 
       // 3. Consultar las asignaturas a la API de Google
       const eventosGoogle = await obtenerEventosGoogleCalendar(token);

@@ -1,11 +1,10 @@
 // src/screens/LoginScreen.js
-import React, { useState } from "react";
+import React, { useRef } from "react";
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  TextInput,
   Pressable,
   Alert,
 } from "react-native";
@@ -13,11 +12,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 
 import { colors, palette, radius, spacing, fontSize } from "../theme";
 import { useSesion } from "../context/SesionContext";
-
-// 1. Importar las funciones de autenticación desde auth.js
+import { loginSchema, loginVacio } from "../schemas/loginSchema";
+import FormField from "../components/FormField";
+import KeyboardAvoid from "../components/KeyboardAvoid";
+import AppLogo from "../components/AppLogo";
 import {
   iniciarSesion as loginSupabase,
   iniciarSesionConGoogle,
@@ -27,39 +30,32 @@ import {
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-
   const { iniciarSesion: setSesionContexto } = useSesion();
+  const passwordRef = useRef(null);
 
-  const [correo, setCorreo] = useState("");
-  const [password, setPassword] = useState("");
-  const [cargando, setCargando] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+  const {
+    control,
+    handleSubmit,
+    formState: { isSubmitting },
+  } = useForm({
+    resolver: zodResolver(loginSchema),
+    defaultValues: loginVacio,
+    mode: "onBlur",
+    reValidateMode: "onChange",
+  });
 
-  const handleLogin = async () => {
-    if (!correo || !password) {
-      Alert.alert(
-        "Campos requeridos",
-        "Por favor ingresa tu correo y contraseña.",
-      );
-      return;
-    }
-
+  // Solo se ejecuta con datos que ya pasaron el esquema de Zod.
+  const onSubmit = async ({ correo, password }) => {
     try {
-      setCargando(true);
-      const usuarioSupabase = await loginSupabase(correo, password);
-      setSesionContexto(usuarioSupabase);
+      const usuario = await loginSupabase(correo, password);
+      setSesionContexto(usuario);
     } catch (error) {
-      const mensaje = mensajeDeAuth(error);
-      Alert.alert("Error al iniciar sesión", mensaje);
-    } finally {
-      setCargando(false);
+      Alert.alert("Error al iniciar sesión", mensajeDeAuth(error));
     }
   };
 
   const handleGoogleLogin = async () => {
     try {
-      setCargando(true);
-      // 2. Ejecutar la función estandarizada de auth.js
       await iniciarSesionConGoogle();
     } catch (error) {
       console.error("Error al iniciar sesión con Google:", error);
@@ -67,8 +63,6 @@ export default function LoginScreen() {
         "Error de autenticación",
         error?.message || "No se pudo iniciar sesión con Google.",
       );
-    } finally {
-      setCargando(false);
     }
   };
 
@@ -76,138 +70,119 @@ export default function LoginScreen() {
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <StatusBar style="dark" translucent backgroundColor="transparent" />
 
-      <ScrollView
-        contentContainerStyle={[
-          styles.container,
-          { paddingBottom: spacing.xl + insets.bottom },
-        ]}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Icono de App & Bienvenida */}
-        <View style={styles.headerSection}>
-          <View style={styles.appIconBox}>
-            <Ionicons name="school" size={32} color="#FFFFFF" />
-          </View>
-          <Text style={styles.welcomeTitle}>Bienvenido a Stuhbit</Text>
-          <Text style={styles.welcomeSub}>
-            Planifica tus bloques y enfócate sin distracciones
-          </Text>
-        </View>
-
-        {/* Botón Google OAuth */}
-        <Pressable
-          style={({ pressed }) => [
-            styles.googleButton,
-            pressed && styles.pressed,
-            cargando && styles.buttonDisabled,
+      <KeyboardAvoid>
+        <ScrollView
+          contentContainerStyle={[
+            styles.container,
+            { paddingBottom: spacing.xl + insets.bottom },
           ]}
-          onPress={handleGoogleLogin}
-          disabled={cargando}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
-          <Ionicons name="logo-google" size={20} color="#EA4335" />
-          <Text style={styles.googleButtonText}>Continuar con Google</Text>
-        </Pressable>
+          <View style={styles.headerSection}>
+            <AppLogo size={72} style={styles.appLogo} />
+            <Text style={styles.welcomeTitle}>Bienvenido a Stuhbit</Text>
+            <Text style={styles.welcomeSub}>
+              Planifica tus bloques y enfócate sin distracciones
+            </Text>
+          </View>
 
-        {/* Divisor Visual */}
-        <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>o ingresa con tu correo</Text>
-          <View style={styles.dividerLine} />
-        </View>
+          <Pressable
+            style={({ pressed }) => [
+              styles.googleButton,
+              pressed && styles.pressed,
+              isSubmitting && styles.buttonDisabled,
+            ]}
+            onPress={handleGoogleLogin}
+            disabled={isSubmitting}
+          >
+            <Ionicons name="logo-google" size={20} color="#EA4335" />
+            <Text style={styles.googleButtonText}>Continuar con Google</Text>
+          </Pressable>
 
-        {/* Campo: Correo Institucional */}
-        <Text style={styles.labelTitle}>Correo institucional</Text>
-        <View style={styles.inputContainer}>
-          <Ionicons
-            name="mail-outline"
-            size={18}
-            color={colors.textSecondary}
-          />
-          <TextInput
-            style={styles.textInput}
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>o ingresa con tu correo</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <FormField
+            control={control}
+            name="correo"
+            label="Correo institucional"
+            icon="mail-outline"
             placeholder="usuario@urp.edu.pe"
-            placeholderTextColor={palette.neutral[400]}
-            value={correo}
-            onChangeText={setCorreo}
             keyboardType="email-address"
             autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            returnKeyType="next"
+            onSubmitEditing={() => passwordRef.current?.focus()}
           />
-        </View>
 
-        {/* Campo: Contraseña */}
-        <View style={styles.passwordLabelRow}>
-          <Text style={styles.labelTitle}>Contraseña</Text>
-          <Pressable
-            onPress={() =>
-              Alert.alert(
-                "Recuperar Clave",
-                "Enlace de recuperación enviado a tu correo.",
-              )
+          <FormField
+            ref={passwordRef}
+            control={control}
+            name="password"
+            label="Contraseña"
+            labelRight={
+              <Pressable
+                onPress={() =>
+                  Alert.alert(
+                    "Recuperar clave",
+                    "Esta opción aún no está disponible en la app.",
+                  )
+                }
+              >
+                <Text style={styles.forgotPasswordText}>
+                  ¿Olvidaste tu clave?
+                </Text>
+              </Pressable>
             }
+            icon="lock-closed-outline"
+            secureToggle
+            placeholder="••••••••"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="current-password"
+            returnKeyType="send"
+            onSubmitEditing={handleSubmit(onSubmit)}
+          />
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed && styles.pressed,
+              isSubmitting && styles.buttonDisabled,
+            ]}
+            onPress={handleSubmit(onSubmit)}
+            disabled={isSubmitting}
           >
-            <Text style={styles.forgotPasswordText}>¿Olvidaste tu clave?</Text>
+            <Text style={styles.primaryButtonText}>
+              {isSubmitting ? "Iniciando..." : "Iniciar Sesión"}
+            </Text>
+            <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
           </Pressable>
-        </View>
-        <View style={styles.inputContainer}>
-          <Ionicons
-            name="lock-closed-outline"
-            size={18}
-            color={colors.textSecondary}
-          />
-          <TextInput
-            style={styles.textInput}
-            placeholder="••••••••••••"
-            placeholderTextColor={palette.neutral[400]}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-          />
-          <Pressable onPress={() => setShowPassword(!showPassword)}>
+
+          <View style={styles.verifiedCard}>
             <Ionicons
-              name={showPassword ? "eye-off-outline" : "eye-outline"}
-              size={18}
-              color={colors.textSecondary}
+              name="shield-checkmark-outline"
+              size={16}
+              color={colors.primary}
             />
-          </Pressable>
-        </View>
+            <Text style={styles.verifiedText}>
+              Acceso verificado para estudiantes URP · Lima
+            </Text>
+          </View>
 
-        {/* Botón Principal: Iniciar Sesión */}
-        <Pressable
-          style={({ pressed }) => [
-            styles.primaryButton,
-            pressed && styles.pressed,
-            cargando && styles.buttonDisabled,
-          ]}
-          onPress={handleLogin}
-          disabled={cargando}
-        >
-          <Text style={styles.primaryButtonText}>
-            {cargando ? "Iniciando..." : "Iniciar Sesión"}
-          </Text>
-          <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-        </Pressable>
-
-        {/* Tag de Acceso Verificado */}
-        <View style={styles.verifiedCard}>
-          <Ionicons
-            name="shield-checkmark-outline"
-            size={16}
-            color={colors.primary}
-          />
-          <Text style={styles.verifiedText}>
-            Acceso verificado para estudiantes URP · Lima
-          </Text>
-        </View>
-
-        {/* Enlace a Registro */}
-        <View style={styles.footerRow}>
-          <Text style={styles.footerText}>¿No tienes cuenta?</Text>
-          <Pressable onPress={() => navigation.navigate("Registro")}>
-            <Text style={styles.linkText}>Regístrate</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
+          <View style={styles.footerRow}>
+            <Text style={styles.footerText}>¿No tienes cuenta?</Text>
+            <Pressable onPress={() => navigation.navigate("Registro")}>
+              <Text style={styles.linkText}>Regístrate</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoid>
     </View>
   );
 }
@@ -222,6 +197,9 @@ const styles = StyleSheet.create({
   headerSection: {
     alignItems: "center",
     marginBottom: 24,
+  },
+  appLogo: {
+    marginBottom: 16,
   },
   appIconBox: {
     width: 64,

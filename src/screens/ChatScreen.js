@@ -7,171 +7,178 @@ import {
   TextInput,
   Pressable,
   FlatList,
-  KeyboardAvoidingView,
-  Platform,
 } from "react-native";
+import { useDispatch } from "react-redux";
+import { useNavigation } from "@react-navigation/native";
+import { useHeaderHeight } from "@react-navigation/elements";
+import KeyboardAvoid from "../components/KeyboardAvoid";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, palette, spacing, fontSize, radius } from "../theme";
-import { useNavigation } from "@react-navigation/native";
-import { preguntar } from "../services/asistente";
+import { STATUS } from "../store/scheduleSlice";
+import { cambiarEstadoBloque } from "../store/scheduleThunks";
 import { buscarFuncionalidad } from "../ai/funcionalidades";
+import { useChatAgent } from "../a2ui/useChatAgent";
+import A2UISurface from "../a2ui/A2UISurface";
 
 // La primera sugerencia debe ser siempre esta (requisito 6 del LAB-07).
 const SUGERENCIAS = [
   "¿Qué puedo hacer en esta app?",
-  "¿Cómo organizo mis bloques de estudio?",
-  "¿Cómo inicio una sesión de enfoque?",
+  "¿Qué tengo pendiente?",
+  "¿Cómo voy con mi progreso?",
 ];
-
-const BIENVENIDA = {
-  id: "bienvenida",
-  sender: "ai",
-  text: "¡Hola! Soy tu asistente de estudio Stuhbit. Pregúntame qué puedes hacer en la app.",
-};
-
-// El servicio habla en { rol, texto }; la pantalla guarda { sender, text }.
-const aHistorial = (mensajes) =>
-  mensajes
-    .filter((m) => !m.esError)
-    .map((m) => ({
-      rol: m.sender === "user" ? "usuario" : "asistente",
-      texto: m.text,
-    }));
 
 export default function ChatScreen() {
   const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
   const navigation = useNavigation();
-  const [messages, setMessages] = useState([BIENVENIDA]);
-  const [inputText, setInputText] = useState("");
-  const [cargando, setCargando] = useState(false);
+  const reduxDispatch = useDispatch();
   const listaRef = useRef(null);
+  const [inputText, setInputText] = useState("");
 
-  const enviarMensaje = async (texto) => {
+  // La conversación (mensajes, superficies, historial y datos) vive en el hook.
+  const chat = useChatAgent();
+  const {
+    messages,
+    surfaces,
+    blocks,
+    notes,
+    isThinking,
+    notesLoading,
+    canSend,
+  } = chat;
+
+  const enviar = (texto) => {
     const txt = (texto ?? inputText).trim();
-    if (!txt || cargando) return;
-
-    const conPregunta = [
-      ...messages,
-      { id: `${Date.now()}-u`, sender: "user", text: txt },
-    ];
-    setMessages(conPregunta);
+    if (!txt || !canSend) return;
     setInputText("");
-    setCargando(true);
+    chat.sendText(txt);
+  };
 
-    try {
-      const { texto: respuesta, funcionalidades } = await preguntar(
-        aHistorial(conPregunta),
-      );
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `${Date.now()}-a`,
-          sender: "ai",
-          text: respuesta,
-          funcionalidades,
-        },
-      ]);
-    } catch (error) {
-      console.error("Error del asistente:", error?.code, error?.message);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `${Date.now()}-e`,
-          sender: "ai",
-          esError: true,
-          text: "No pude responder en este momento. Inténtalo de nuevo.",
-        },
-      ]);
-    } finally {
-      setCargando(false);
+  // Las acciones que la app conoce se resuelven aquí; el resto vuelve al
+  // agente como un nuevo turno. El `context` lo escribe el agente, así que
+  // solo se actúa si el id es de un bloque o apunte que la app tiene.
+  const handleAction = (action) => {
+    const block = blocks.find((b) => b.id === action.context?.blockId);
+    const note = notes.find((n) => n.id === action.context?.noteId);
+
+    switch (action.name) {
+      case "openBlock":
+        if (block) navigation.navigate("DetalleBloque", { id: block.id });
+        break;
+      case "startFocus":
+        if (block) {
+          navigation.navigate("Main", {
+            screen: "EnfoqueTab",
+            params: {
+              screen: "Enfoque",
+              params: { id: block.id, mode: block.focusMode },
+            },
+          });
+        }
+        break;
+      case "completeBlock":
+        if (!block) break;
+        if (block.status === STATUS.COMPLETADO) {
+          chat.notify(`«${block.title}» ya estaba completado.`);
+        } else {
+          reduxDispatch(cambiarEstadoBloque(block.id, STATUS.COMPLETADO));
+          chat.notify(`Listo, marqué «${block.title}» como completado.`);
+        }
+        break;
+      case "openNote":
+        if (note) navigation.navigate("DetalleApunte", { id: note.id });
+        break;
+      case "openFeature": {
+        const ruta = buscarFuncionalidad(action.context?.featureId)?.ruta;
+        if (ruta) navigation.navigate(...ruta);
+        break;
+      }
+      default:
+        chat.sendAction(action);
     }
   };
 
-  // Cada botón lleva a la pantalla de la funcionalidad (si tiene ruta).
-  const abrirFuncionalidad = (id) => {
-    const ruta = buscarFuncionalidad(id)?.ruta;
-    if (ruta) navigation.navigate(...ruta);
+  const renderMessage = ({ item }) => {
+    const isUser = item.sender === "user";
+    const surface = item.surfaceId ? surfaces[item.surfaceId] : null;
+    return (
+      <View
+        style={[
+          styles.bubbleWrapper,
+          isUser ? styles.userWrapper : styles.aiWrapper,
+        ]}
+      >
+        <View
+          style={[
+            styles.bubble,
+            isUser ? styles.userBubble : styles.aiBubble,
+            surface && styles.bubbleConInterfaz,
+            item.esError && styles.errorBubble,
+          ]}
+        >
+          <Text
+            style={[
+              styles.bubbleText,
+              isUser ? styles.userBubbleText : styles.aiBubbleText,
+              item.esError && styles.errorText,
+            ]}
+          >
+            {item.text}
+          </Text>
+          {surface && (
+            <View style={styles.superficie}>
+              <A2UISurface
+                surface={surface}
+                surfaceId={item.surfaceId}
+                host={{ blocks, notes }}
+                onAction={handleAction}
+              />
+            </View>
+          )}
+        </View>
+      </View>
+    );
   };
 
   return (
     <View style={styles.root}>
       <StatusBar style="dark" translucent backgroundColor="transparent" />
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <View
-          style={[styles.container, { paddingTop: insets.top + spacing.xs }]}
-        >
+      <KeyboardAvoid offset={headerHeight}>
+        <View style={[styles.container, { paddingTop: spacing.xs }]}>
           <FlatList
             ref={listaRef}
             data={messages}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.messageList}
+            renderItem={renderMessage}
+            // FlatList solo vuelve a dibujar las filas si cambian sus datos.
+            // Las tarjetas leen bloques y apuntes: sin esto, una tarjeta vieja
+            // seguiría mostrando "Pendiente" tras completar el bloque.
+            extraData={[blocks, notes, surfaces]}
             onContentSizeChange={() =>
               listaRef.current?.scrollToEnd({ animated: true })
             }
-            renderItem={({ item }) => {
-              const isUser = item.sender === "user";
-              return (
-                <View
-                  style={[
-                    styles.bubbleWrapper,
-                    isUser ? styles.userWrapper : styles.aiWrapper,
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.bubble,
-                      isUser ? styles.userBubble : styles.aiBubble,
-                      item.esError && styles.errorBubble,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.bubbleText,
-                        isUser ? styles.userBubbleText : styles.aiBubbleText,
-                        item.esError && styles.errorText,
-                      ]}
-                    >
-                      {item.text}
-                    </Text>
-                    {item.funcionalidades
-                      ?.map((id) => buscarFuncionalidad(id))
-                      .filter((f) => f?.ruta)
-                      .map((f) => (
-                        <Pressable
-                          key={f.id}
-                          style={styles.botonAccion}
-                          onPress={() => abrirFuncionalidad(f.id)}
-                        >
-                          <Text style={styles.botonAccionTexto}>
-                            {f.titulo}
-                          </Text>
-                          <Ionicons
-                            name="arrow-forward"
-                            size={14}
-                            color={colors.primary}
-                          />
-                        </Pressable>
-                      ))}
-                  </View>
-                </View>
-              );
-            }}
           />
 
-          {cargando && <Text style={styles.escribiendo}>Escribiendo...</Text>}
+          {(isThinking || notesLoading) && (
+            <Text style={styles.estado}>
+              {notesLoading ? "Cargando tus datos..." : "Escribiendo..."}
+            </Text>
+          )}
 
           {messages.length === 1 && (
             <View style={styles.sugerenciasContainer}>
               {SUGERENCIAS.map((sug) => (
                 <Pressable
                   key={sug}
-                  style={styles.chipSugerencia}
-                  onPress={() => enviarMensaje(sug)}
+                  style={[
+                    styles.chipSugerencia,
+                    !canSend && styles.deshabilitado,
+                  ]}
+                  disabled={!canSend}
+                  onPress={() => enviar(sug)}
                 >
                   <Text style={styles.chipText}>{sug}</Text>
                 </Pressable>
@@ -189,23 +196,23 @@ export default function ChatScreen() {
               value={inputText}
               onChangeText={setInputText}
               maxLength={500}
-              editable={!cargando}
-              onSubmitEditing={() => enviarMensaje()}
+              editable={!isThinking}
+              onSubmitEditing={() => enviar()}
               returnKeyType="send"
             />
             <Pressable
               style={[
                 styles.sendButton,
-                (!inputText.trim() || cargando) && styles.sendButtonDisabled,
+                (!inputText.trim() || !canSend) && styles.sendButtonDisabled,
               ]}
-              onPress={() => enviarMensaje()}
-              disabled={!inputText.trim() || cargando}
+              onPress={() => enviar()}
+              disabled={!inputText.trim() || !canSend}
             >
               <Ionicons name="send" size={18} color="#FFFFFF" />
             </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardAvoid>
     </View>
   );
 }
@@ -223,19 +230,28 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: radius.md,
   },
-  userBubble: {
-    backgroundColor: colors.primary,
-    borderBottomRightRadius: 2,
-  },
+  // Con interfaz dentro, la burbuja usa casi todo el ancho.
+  bubbleConInterfaz: { width: "92%", maxWidth: "92%" },
+  superficie: { marginTop: spacing.sm },
+  userBubble: { backgroundColor: colors.primary, borderBottomRightRadius: 2 },
   aiBubble: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     borderBottomLeftRadius: 2,
   },
+  errorBubble: { borderColor: colors.danger },
+  errorText: { color: colors.danger },
   bubbleText: { fontSize: fontSize.xs, lineHeight: 18 },
   userBubbleText: { color: "#FFFFFF" },
   aiBubbleText: { color: colors.text },
+  estado: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: 8,
+    fontSize: 11,
+    color: colors.textSecondary,
+    fontStyle: "italic",
+  },
   sugerenciasContainer: {
     paddingHorizontal: spacing.md,
     marginBottom: 8,
@@ -247,9 +263,10 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: radius.full,
+    borderRadius: radius.pill,
     alignSelf: "flex-start",
   },
+  deshabilitado: { opacity: 0.5 },
   chipText: { fontSize: 11, color: colors.primary, fontWeight: "600" },
   inputBar: {
     flexDirection: "row",
@@ -280,32 +297,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  sendButtonDisabled: {
-    backgroundColor: palette.neutral[300],
-  },
-  errorBubble: {
-    backgroundColor: colors.surface,
-    borderColor: colors.danger,
-  },
-  errorText: { color: colors.danger },
-  botonAccion: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    backgroundColor: colors.background,
-  },
-  botonAccionTexto: { fontSize: 12, fontWeight: "600", color: colors.primary },
-  escribiendo: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: 8,
-    fontSize: 11,
-    color: colors.textSecondary,
-    fontStyle: "italic",
-  },
+  sendButtonDisabled: { backgroundColor: palette.neutral[300] },
 });

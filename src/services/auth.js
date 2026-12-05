@@ -6,12 +6,19 @@ import { makeRedirectUri } from "expo-auth-session";
 
 WebBrowser.maybeCompleteAuthSession();
 
+// Único lugar donde se traduce el usuario del proveedor al modelo de la app.
 const aUsuario = (u) =>
   u
     ? {
         id: u.id,
         correo: u.email,
-        nombre: u.user_metadata?.nombre ?? u.email.split("@")[0],
+        nombre:
+          u.user_metadata?.nombre ??
+          u.user_metadata?.full_name ??
+          u.user_metadata?.name ??
+          u.email?.split("@")[0] ??
+          "",
+        foto: u.user_metadata?.avatar_url ?? null,
       }
     : null;
 
@@ -22,7 +29,20 @@ export async function registrar({ nombre, correo, clave }) {
     options: { data: { nombre } },
   });
   if (error) throw error;
-  return aUsuario(data.user);
+
+  // Con la confirmación de correo activa, Supabase no devuelve error si el
+  // correo ya existe: devuelve un usuario sin identidades.
+  if (data.user && data.user.identities?.length === 0) {
+    const e = new Error("El correo ya está registrado");
+    e.code = "user_already_exists";
+    throw e;
+  }
+
+  return {
+    usuario: aUsuario(data.user),
+    // Sin sesión = el proyecto exige confirmar el correo antes de entrar.
+    requiereConfirmacion: !data.session,
+  };
 }
 
 export async function iniciarSesion(correo, clave) {
@@ -36,8 +56,6 @@ export async function iniciarSesion(correo, clave) {
 
 // src/services/auth.js
 export async function iniciarSesionConGoogle() {
-  console.log("🚀 EJECUTANDO iniciarSesionConGoogle()...");
-
   const redirectUrl =
     Platform.OS === "web"
       ? window.location.origin
@@ -45,8 +63,6 @@ export async function iniciarSesionConGoogle() {
           scheme: "stuhbit-nuevo",
           preferLocalhost: false,
         });
-
-  console.log("🔗 REDIRECT URL GENERADA EN EXPO:", redirectUrl);
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
@@ -92,10 +108,11 @@ export async function iniciarSesionConGoogle() {
         if (sessionError) throw sessionError;
 
         const tokenFinal = providerToken || sessionData.session?.provider_token;
-        console.log(
-          "🔑 Token de Google obtenido con éxito:",
-          tokenFinal ? "SI" : "NO",
-        );
+        if (__DEV__)
+          console.log(
+            "🔑 Token de Google obtenido con éxito:",
+            tokenFinal ? "SI" : "NO",
+          );
 
         return {
           session: sessionData.session,
@@ -111,6 +128,12 @@ export async function iniciarSesionConGoogle() {
 export async function cerrarSesion() {
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
+}
+
+// Sesión guardada por el SDK (restaurar al abrir la app).
+export async function obtenerUsuarioActual() {
+  const { data } = await supabase.auth.getSession();
+  return aUsuario(data.session?.user);
 }
 
 export function escucharSesion(callback) {
@@ -140,7 +163,14 @@ export function mensajeDeAuth(error) {
     return "Ya existe una cuenta con este correo.";
   if (error?.code === "weak_password")
     return "La contraseña debe tener al menos 6 caracteres.";
-  if (error?.name === "AuthRetryableFetchError")
+  if (error?.code === "email_not_confirmed")
+    return "Confirma tu correo antes de iniciar sesión.";
+  if (error?.code === "over_email_send_rate_limit")
+    return "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.";
+  if (
+    error?.name === "AuthRetryableFetchError" ||
+    /network request failed|failed to fetch/i.test(error?.message || "")
+  )
     return "Sin conexión a internet. Inténtalo de nuevo.";
   return error?.message || "No se pudo completar la operación.";
 }

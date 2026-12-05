@@ -1,14 +1,19 @@
 // src/components/FormField.js
-import React, { forwardRef } from "react";
+// Único lugar donde se conecta un input a React Hook Form (LAB-05 req. 4).
+import React, { forwardRef, useState } from "react";
 import { Controller } from "react-hook-form";
-import { View, Text, TextInput, StyleSheet } from "react-native";
-import { colors, spacing, typography, radius } from "../theme";
+import { View, Text, TextInput, Pressable, StyleSheet } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { colors, palette, spacing, typography, radius } from "../theme";
 
 const FormField = forwardRef(function FormField(
   {
     control,
     name,
     label,
+    labelRight, // nodo a la derecha de la etiqueta (ej. "¿Olvidaste tu clave?")
+    icon, // nombre de Ionicons a la izquierda del input
+    secureToggle = false, // contraseña con botón mostrar/ocultar
     style,
     multiline = false,
     numberOfLines = 1,
@@ -16,6 +21,9 @@ const FormField = forwardRef(function FormField(
   },
   ref,
 ) {
+  const [oculta, setOculta] = useState(true);
+  const conContenedor = Boolean(icon) || secureToggle;
+
   return (
     <Controller
       control={control}
@@ -23,9 +31,8 @@ const FormField = forwardRef(function FormField(
       render={({
         field: { value, onChange, onBlur },
         fieldState: { error },
-      }) => (
-        <View style={styles.contenedor}>
-          {label ? <Text style={styles.label}>{label}</Text> : null}
+      }) => {
+        const input = (
           <TextInput
             ref={ref}
             value={value !== undefined && value !== null ? String(value) : ""}
@@ -33,23 +40,71 @@ const FormField = forwardRef(function FormField(
             onBlur={onBlur}
             multiline={multiline}
             numberOfLines={numberOfLines}
-            placeholderTextColor={colors.textTertiary}
-            style={[
-              styles.input,
-              multiline && styles.inputMultiline,
-              Boolean(error) && styles.inputError,
-              style,
-            ]}
+            placeholderTextColor={colors.textPlaceholder}
+            secureTextEntry={secureToggle ? oculta : inputProps.secureTextEntry}
+            style={
+              conContenedor
+                ? [styles.inputInterno, style]
+                : [
+                    styles.input,
+                    multiline && styles.inputMultiline,
+                    Boolean(error) && styles.inputError,
+                    style,
+                  ]
+            }
             accessibilityLabel={label || name}
             {...inputProps}
           />
-          {error?.message ? (
-            <Text style={styles.mensajeError} accessibilityRole="alert">
-              {error.message}
-            </Text>
-          ) : null}
-        </View>
-      )}
+        );
+
+        return (
+          <View style={styles.contenedor}>
+            {label || labelRight ? (
+              <View style={styles.labelRow}>
+                {label ? <Text style={styles.label}>{label}</Text> : <View />}
+                {labelRight}
+              </View>
+            ) : null}
+
+            {conContenedor ? (
+              <View style={[styles.caja, Boolean(error) && styles.inputError]}>
+                {icon ? (
+                  <Ionicons
+                    name={icon}
+                    size={18}
+                    color={colors.textSecondary}
+                  />
+                ) : null}
+                {input}
+                {secureToggle ? (
+                  <Pressable
+                    onPress={() => setOculta((v) => !v)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      oculta ? "Mostrar contraseña" : "Ocultar contraseña"
+                    }
+                  >
+                    <Ionicons
+                      name={oculta ? "eye-outline" : "eye-off-outline"}
+                      size={18}
+                      color={colors.textSecondary}
+                    />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : (
+              input
+            )}
+
+            {error?.message ? (
+              <Text style={styles.mensajeError} accessibilityRole="alert">
+                {error.message}
+              </Text>
+            ) : null}
+          </View>
+        );
+      }}
     />
   );
 });
@@ -58,6 +113,11 @@ const styles = StyleSheet.create({
   contenedor: {
     gap: spacing.xs || 4,
     marginBottom: spacing.xs || 4,
+  },
+  labelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   label: {
     ...typography.caption,
@@ -70,7 +130,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
-    color: colors.textPrimary,
+    color: colors.text,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
     fontSize: 15,
@@ -78,6 +138,23 @@ const styles = StyleSheet.create({
   inputMultiline: {
     minHeight: 80,
     textAlignVertical: "top",
+  },
+  caja: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    height: 48,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    backgroundColor: palette.neutral[50],
+  },
+  inputInterno: {
+    flex: 1,
+    fontSize: 14,
+    color: colors.text,
+    paddingVertical: 0,
   },
   inputError: {
     borderColor: colors.danger,

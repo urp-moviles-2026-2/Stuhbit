@@ -62,7 +62,7 @@ export async function insertBloqueRemoto(bloque) {
 
 // src/services/scheduleApi.js
 export async function eliminarBloqueRemoto(blockId) {
-  console.log("🗑️ Intentando borrar en Supabase el ID:", blockId);
+  if (__DEV__) console.log("🗑️ Intentando borrar en Supabase el ID:", blockId);
 
   if (!blockId) {
     throw new Error("ID de bloque no válido o no definido.");
@@ -79,7 +79,7 @@ export async function eliminarBloqueRemoto(blockId) {
     throw error;
   }
 
-  console.log("✅ Filas eliminadas en Supabase:", data);
+  if (__DEV__) console.log("✅ Filas eliminadas en Supabase:", data);
   return data;
 }
 

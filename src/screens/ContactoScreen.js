@@ -5,8 +5,6 @@ import {
   Text,
   Switch,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
@@ -25,6 +23,7 @@ import { useSesion } from "../context/SesionContext.js";
 import FormField from "../components/FormField.js";
 import { SecondaryHeader } from "../components/organisms/SecondaryHeader.js";
 import { colors, spacing, typography, radius } from "../theme";
+import KeyboardAvoid from "../components/KeyboardAvoid.js";
 import { enviarFeedback } from "../services/feedbackApi.js";
 
 export default function ContactoScreen() {
@@ -76,14 +75,11 @@ export default function ContactoScreen() {
   };
 
   const onError = (errores) => {
-    console.log("❌ Errores en Contacto:", errores);
+    if (__DEV__) console.log("❌ Errores en Contacto:", errores);
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoid style={styles.container}>
       <StatusBar style="dark" translucent backgroundColor="transparent" />
       <SecondaryHeader title="Contacto y Feedback" />
 
@@ -249,7 +245,7 @@ export default function ContactoScreen() {
           </Text>
         </TouchableOpacity>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAvoid>
   );
 }
 

@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import * as SplashScreen from "expo-splash-screen";
 import { createStaticNavigation } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -30,6 +31,7 @@ import ScheduleBlockModal from "./src/screens/ScheduleBlockModal.js";
 import ProfileMenuModal from "./src/screens/ProfileMenuModal.js";
 import ProfileScreen from "./src/screens/ProfileScreen.js";
 import LoginScreen from "./src/screens/LoginScreen.js";
+import RegisterScreen from "./src/screens/RegisterScreen.js";
 import FocusSuccessScreen from "./src/screens/FocusSuccessScreen.js";
 import ContactoScreen from "./src/screens/ContactoScreen.js";
 import ChatScreen from "./src/screens/ChatScreen.js";
@@ -37,6 +39,7 @@ import SyncCalendarScreen from "./src/screens/SyncCalendarScreen.js";
 import NoteDetailScreen from "./src/screens/NoteDetailScreen.js";
 
 import { colors } from "./src/theme/colors.js";
+import ErrorBoundary from "./src/components/ErrorBoundary.js";
 
 import { initSentry, wrapApp } from "./src/utils/sentry.js";
 
@@ -131,6 +134,11 @@ const RootStack = createNativeStackNavigator({
       screen: LoginScreen,
       options: { headerShown: false },
     },
+    Registro: {
+      if: useNoEstaLogueado,
+      screen: RegisterScreen,
+      options: { headerShown: false },
+    },
     SubirApunte: {
       if: useEstaLogueado,
       screen: UploadNoteModal,
@@ -218,6 +226,22 @@ const Navigation = createStaticNavigation(RootStack);
 
 suscribirPersistencia(store);
 
+// El splash nativo (configurado en app.json) se queda visible hasta que el SDK
+// restaura la sesión guardada: así no se ve el Login un instante cuando el
+// usuario ya tenía sesión.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function Raiz() {
+  const { cargando } = useSesion();
+
+  useEffect(() => {
+    if (!cargando) SplashScreen.hideAsync().catch(() => {});
+  }, [cargando]);
+
+  if (cargando) return null;
+  return <Navigation />;
+}
+
 export default wrapApp(function App() {
   useEffect(() => {
     cargarBloques().then((items) => {
@@ -228,13 +252,15 @@ export default wrapApp(function App() {
   }, []);
 
   return (
-    <SafeAreaProvider>
-      <Provider store={store}>
-        <SesionProvider>
-          <StatusBar style="dark" />
-          <Navigation />
-        </SesionProvider>
-      </Provider>
-    </SafeAreaProvider>
+    <ErrorBoundary>
+      <SafeAreaProvider>
+        <Provider store={store}>
+          <SesionProvider>
+            <StatusBar style="dark" />
+            <Raiz />
+          </SesionProvider>
+        </Provider>
+      </SafeAreaProvider>
+    </ErrorBoundary>
   );
 });

@@ -1,37 +1,54 @@
 // src/schemas/blockSchema.js
 import { z } from "zod";
 
-export const MATERIAS_PREDEFINIDAS = [
-  { id: "calc", label: "Cálculo II", color: "#4F46E5" },
-  { id: "alg", label: "Álgebra Lineal", color: "#A5B4FC" },
-  { id: "fis", label: "Física I", color: "#F59E0B" },
-  { id: "mov", label: "Sistemas Móviles", color: "#10B981" },
+export const DIAS_SEMANA = [
+  "Lunes",
+  "Martes",
+  "Miércoles",
+  "Jueves",
+  "Viernes",
+  "Sábado",
+  "Domingo",
 ];
 
 export const NIVELES_PRIORIDAD = ["Normal", "Media", "Alta"];
 
+// HH:MM de 00:00 a 23:59
 const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export const blockSchema = z
   .object({
-    curso: z.string().trim().min(1, "Selecciona una materia o asignatura"),
+    cursoId: z
+      .string({ error: "Selecciona una asignatura" })
+      .min(1, "Selecciona una asignatura"),
     titulo: z
       .string()
       .trim()
       .min(3, "Ingresa el título o meta (mínimo 3 caracteres)")
       .max(60, "El título no puede superar los 60 caracteres"),
-    horaInicio: z.string().trim().regex(timeRegex, "Formato inválido (HH:MM)"),
-    horaFin: z.string().trim().regex(timeRegex, "Formato inválido (HH:MM)"),
-    duracionPreset: z.string().optional(),
-    tecnica: z.string().default("Pomodoro (3x25)"),
-    prioridad: z.enum(NIVELES_PRIORIDAD).default("Alta"),
+    dia: z.enum(DIAS_SEMANA, { error: "Selecciona un día válido" }),
+    horaInicio: z
+      .string()
+      .trim()
+      .regex(timeRegex, "Formato inválido, usa HH:MM (ej. 08:30)"),
+    horaFin: z
+      .string()
+      .trim()
+      .regex(timeRegex, "Formato inválido, usa HH:MM (ej. 10:00)"),
+    prioridad: z.enum(NIVELES_PRIORIDAD, { error: "Elige la prioridad" }),
+    notas: z
+      .string()
+      .trim()
+      .max(200, "Las notas no pueden superar los 200 caracteres")
+      .optional(),
   })
   .refine(
-    (datos) => {
-      if (!timeRegex.test(datos.horaInicio) || !timeRegex.test(datos.horaFin)) {
+    (d) => {
+      // Si alguna hora tiene formato inválido, ya se reportó arriba.
+      if (!timeRegex.test(d.horaInicio) || !timeRegex.test(d.horaFin)) {
         return true;
       }
-      return datos.horaInicio < datos.horaFin;
+      return d.horaInicio < d.horaFin; // "HH:MM" se compara bien como texto
     },
     {
       message: "La hora de fin debe ser posterior a la de inicio",
@@ -40,11 +57,11 @@ export const blockSchema = z
   );
 
 export const blockVacio = {
-  curso: "Cálculo II",
+  cursoId: "",
   titulo: "",
-  horaInicio: "11:30",
-  horaFin: "13:00",
-  duracionPreset: "1h 30m",
-  tecnica: "Pomodoro (3x25)",
-  prioridad: "Alta",
+  dia: "Lunes",
+  horaInicio: "10:00",
+  horaFin: "11:00",
+  prioridad: "Media",
+  notas: "",
 };

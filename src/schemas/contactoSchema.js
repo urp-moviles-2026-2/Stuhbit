@@ -18,11 +18,9 @@ export const contactoSchema = z
       .string()
       .trim()
       .regex(/^9\d{8}$/, "El celular debe tener 9 dígitos y empezar con 9"),
-    tipo: z.enum(TIPOS_MENSAJE, {
-      errorMap: () => ({ message: "Elige el tipo de mensaje" }),
-    }),
+    tipo: z.enum(TIPOS_MENSAJE, { error: "Elige el tipo de mensaje" }),
     calificacion: z
-      .number({ invalid_type_error: "Selecciona una calificación" })
+      .number({ error: "Selecciona una calificación" })
       .int("La calificación debe ser un entero")
       .min(1, "La calificación mínima es 1")
       .max(5, "La calificación máxima es 5"),

@@ -27,6 +27,7 @@ import {
   updateApunteRemoto,
 } from "../services/notesApi.js";
 import { colors, palette, fontSize, radius } from "../theme";
+import KeyboardAvoid from "../components/KeyboardAvoid";
 
 export default function NoteDetailScreen() {
   const navigation = useNavigation();
@@ -310,56 +311,71 @@ export default function NoteDetailScreen() {
         )}
 
         {/* Modal para Editar Título y Contenido */}
-        <Modal visible={modalEditVisible} transparent animationType="slide">
+        <Modal
+          visible={modalEditVisible}
+          transparent
+          animationType="slide"
+          statusBarTranslucent
+          onRequestClose={() => setModalEditVisible(false)}
+        >
           <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
-              <ScrollView showsVerticalScrollIndicator={false}>
-                <View style={styles.modalHeader}>
-                  <Text style={styles.modalTitle}>Editar Apunte</Text>
-                  <Pressable onPress={() => setModalEditVisible(false)}>
-                    <Ionicons name="close-outline" size={22} color="#475569" />
-                  </Pressable>
-                </View>
-
-                <Text style={styles.fieldLabel}>Título del apunte</Text>
-                <View style={styles.inputWrapper}>
-                  <TextInput
-                    style={styles.textInput}
-                    value={editTitulo}
-                    onChangeText={setEditTitulo}
-                  />
-                </View>
-
-                <Text style={styles.fieldLabel}>Contenido</Text>
-                <View style={styles.textAreaWrapper}>
-                  <TextInput
-                    style={styles.textAreaInput}
-                    value={editContenido}
-                    onChangeText={setEditContenido}
-                    multiline
-                    numberOfLines={6}
-                  />
-                </View>
-
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.btnGuardarModal,
-                    pressed && styles.btnPressed,
-                    guardandoEdit && styles.btnDisabled,
-                  ]}
-                  onPress={handleGuardarEdicion}
-                  disabled={guardandoEdit}
+            <KeyboardAvoid style={styles.modalAvoid}>
+              <View style={styles.modalCard}>
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
                 >
-                  {guardandoEdit ? (
-                    <ActivityIndicator color={palette.white} />
-                  ) : (
-                    <Text style={styles.btnGuardarModalText}>
-                      Guardar Cambios
-                    </Text>
-                  )}
-                </Pressable>
-              </ScrollView>
-            </View>
+                  <View style={styles.modalHeader}>
+                    <Text style={styles.modalTitle}>Editar Apunte</Text>
+                    <Pressable onPress={() => setModalEditVisible(false)}>
+                      <Ionicons
+                        name="close-outline"
+                        size={22}
+                        color="#475569"
+                      />
+                    </Pressable>
+                  </View>
+
+                  <Text style={styles.fieldLabel}>Título del apunte</Text>
+                  <View style={styles.inputWrapper}>
+                    <TextInput
+                      style={styles.textInput}
+                      value={editTitulo}
+                      onChangeText={setEditTitulo}
+                    />
+                  </View>
+
+                  <Text style={styles.fieldLabel}>Contenido</Text>
+                  <View style={styles.textAreaWrapper}>
+                    <TextInput
+                      style={styles.textAreaInput}
+                      value={editContenido}
+                      onChangeText={setEditContenido}
+                      multiline
+                      numberOfLines={6}
+                    />
+                  </View>
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.btnGuardarModal,
+                      pressed && styles.btnPressed,
+                      guardandoEdit && styles.btnDisabled,
+                    ]}
+                    onPress={handleGuardarEdicion}
+                    disabled={guardandoEdit}
+                  >
+                    {guardandoEdit ? (
+                      <ActivityIndicator color={palette.white} />
+                    ) : (
+                      <Text style={styles.btnGuardarModalText}>
+                        Guardar Cambios
+                      </Text>
+                    )}
+                  </Pressable>
+                </ScrollView>
+              </View>
+            </KeyboardAvoid>
           </View>
         </Modal>
       </View>
@@ -604,6 +620,9 @@ const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     backgroundColor: "rgba(15, 23, 42, 0.5)",
+    justifyContent: "flex-end",
+  },
+  modalAvoid: {
     justifyContent: "flex-end",
   },
   modalCard: {

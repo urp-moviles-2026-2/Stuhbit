@@ -4,9 +4,10 @@ import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, palette, radius, spacing, fontSize } from "../../theme";
 import { Avatar } from "../atoms/Avatar.js";
+import AppLogo from "../AppLogo.js";
 
 export const AppHeader = ({
-  appName = "Estudy",
+  appName = "Stuhbit",
   currentScreenTitle,
   avatarSource,
   userName = "Sofía Morales",
@@ -18,9 +19,7 @@ export const AppHeader = ({
     <View style={[styles.container, style]}>
       {/* Sección Izquierda: Logo e indicador de pantalla */}
       <View style={styles.leftSection}>
-        <View style={styles.logoIcon}>
-          <Ionicons name="book" size={18} color={palette.white} />
-        </View>
+        <AppLogo size={34} />
         <View style={styles.titleWrapper}>
           <Text style={styles.appName}>{appName}</Text>
           {currentScreenTitle ? (
@@ -73,14 +72,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs ?? 10,
-  },
-  logoIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.md ?? 10,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
   },
   titleWrapper: {
     justifyContent: "center",

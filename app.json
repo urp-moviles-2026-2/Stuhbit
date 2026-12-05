@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Stuhbit-nuevo",
+    "name": "Stuhbit",
     "slug": "Stuhbit-nuevo",
     "scheme": "stuhbit-nuevo",
     "version": "1.0.0",
@@ -13,21 +13,44 @@
       "translucent": true
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "pe.edu.urp.stuhbit",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "package": "pe.edu.urp.stuhbit",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#433FAB",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#2B2878"
+          }
+        }
+      ],
       [
         "@sentry/react-native/expo",
         {
@@ -43,9 +66,17 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "The app accesses your photos to let you share them with your friends."
+          "photosPermission": "Stuhbit necesita acceder a tus fotos para que puedas adjuntar imágenes a tus apuntes de estudio.",
+          "cameraPermission": "Stuhbit necesita la cámara para que puedas fotografiar tus apuntes y guardarlos en la app."
         }
-      ]
-    ]
+      ],
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "32a4f3cf-d8c6-451c-ab39-61a6ffd73144"
+      }
+    },
+    "owner": "requiemrc"
   }
 }

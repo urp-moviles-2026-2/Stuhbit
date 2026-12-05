@@ -1,11 +1,10 @@
 // src/screens/RegisterScreen.js
-import React, { useState } from "react";
+import React, { useRef } from "react";
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  TextInput,
   Pressable,
   Alert,
 } from "react-native";
@@ -13,51 +12,64 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
+import { useForm, Controller } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 
 import { colors, palette, radius, spacing, fontSize } from "../theme";
 import { SecondaryHeader } from "../components/organisms/SecondaryHeader";
 import { useSesion } from "../context/SesionContext";
+import { registroSchema, registroVacio } from "../schemas/registroSchema";
+import FormField from "../components/FormField";
+import KeyboardAvoid from "../components/KeyboardAvoid";
+import { registrar, mensajeDeAuth } from "../services/auth";
 
 export default function RegisterScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { iniciarSesion } = useSesion();
 
-  const [nombre, setNombre] = useState("Francisco Requena");
-  const [correo, setCorreo] = useState("francisco.requena@urp.edu.pe");
-  const [password, setPassword] = useState("••••••••••••");
-  const [confirmPassword, setConfirmPassword] = useState("••••••••••••");
-  const [showPassword, setShowPassword] = useState(false);
-  const [aceptaTerminos, setAceptaTerminos] = useState(true);
-  const [cargando, setCargando] = useState(false);
+  const correoRef = useRef(null);
+  const claveRef = useRef(null);
+  const confirmarRef = useRef(null);
 
-  const handleRegister = () => {
-    if (!nombre.trim() || !correo.trim() || !password.trim()) {
-      Alert.alert("Campos requeridos", "Por favor completa todos los campos.");
-      return;
-    }
-    if (!aceptaTerminos) {
-      Alert.alert(
-        "Términos y Condiciones",
-        "Debes aceptar los términos de servicio para continuar.",
-      );
-      return;
-    }
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { isSubmitting },
+  } = useForm({
+    resolver: zodResolver(registroSchema),
+    defaultValues: registroVacio,
+    mode: "onBlur",
+    reValidateMode: "onChange",
+  });
 
-    setCargando(true);
-    setTimeout(() => {
-      setCargando(false);
-      Alert.alert("¡Registro Exitoso!", "Tu cuenta académica ha sido creada.", [
-        {
-          text: "Ingresar",
-          onPress: () => {
-            if (iniciarSesion) {
-              iniciarSesion({ nombre, correo });
-            }
-          },
-        },
-      ]);
-    }, 600);
+  const onSubmit = async ({ nombre, correo, clave }) => {
+    try {
+      const { usuario, requiereConfirmacion } = await registrar({
+        nombre,
+        correo,
+        clave,
+      });
+
+      reset();
+
+      if (requiereConfirmacion) {
+        // El proyecto de Supabase exige confirmar el correo antes de entrar.
+        Alert.alert(
+          "Revisa tu correo",
+          `Te enviamos un enlace de confirmación a ${correo}. Confírmalo y luego inicia sesión.`,
+          [{ text: "Ir a iniciar sesión", onPress: () => navigation.goBack() }],
+        );
+        return;
+      }
+
+      // Con la confirmación desactivada Supabase ya abrió la sesión: el
+      // listener del contexto cambia a "conSesion" y la app entra sola.
+      iniciarSesion(usuario);
+    } catch (error) {
+      Alert.alert("No se pudo crear la cuenta", mensajeDeAuth(error));
+    }
   };
 
   return (
@@ -65,149 +77,138 @@ export default function RegisterScreen() {
       <StatusBar style="dark" translucent backgroundColor="transparent" />
       <SecondaryHeader title="Stuhbit" />
 
-      <ScrollView
-        contentContainerStyle={[
-          styles.container,
-          { paddingBottom: spacing.xl + insets.bottom },
-        ]}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Badge superior */}
-        <View style={styles.badgePill}>
-          <Ionicons name="school-outline" size={14} color={colors.primary} />
-          <Text style={styles.badgeText}>Registro Académico</Text>
-        </View>
+      <KeyboardAvoid>
+        <ScrollView
+          contentContainerStyle={[
+            styles.container,
+            { paddingBottom: spacing.xl + insets.bottom },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.badgePill}>
+            <Ionicons name="school-outline" size={14} color={colors.primary} />
+            <Text style={styles.badgeText}>Registro Académico</Text>
+          </View>
 
-        {/* Título de la pantalla */}
-        <Text style={styles.title}>Crear Cuenta</Text>
-        <Text style={styles.subTitle}>
-          Organiza tus cursos, bloques y sesiones Pomodoro
-        </Text>
+          <Text style={styles.title}>Crear Cuenta</Text>
+          <Text style={styles.subTitle}>
+            Organiza tus cursos, bloques y sesiones Pomodoro
+          </Text>
 
-        {/* Campo: Nombre completo */}
-        <Text style={styles.labelTitle}>Nombre completo</Text>
-        <View style={styles.inputContainer}>
-          <Ionicons
-            name="person-outline"
-            size={18}
-            color={colors.textSecondary}
-          />
-          <TextInput
-            style={styles.textInput}
+          <FormField
+            control={control}
+            name="nombre"
+            label="Nombre completo"
+            icon="person-outline"
             placeholder="Francisco Requena"
-            placeholderTextColor={palette.neutral[400]}
-            value={nombre}
-            onChangeText={setNombre}
+            autoCapitalize="words"
+            autoComplete="name"
+            returnKeyType="next"
+            onSubmitEditing={() => correoRef.current?.focus()}
           />
-        </View>
 
-        {/* Campo: Correo institucional */}
-        <Text style={styles.labelTitle}>Correo institucional</Text>
-        <View style={styles.inputContainer}>
-          <Ionicons
-            name="mail-outline"
-            size={18}
-            color={colors.textSecondary}
-          />
-          <TextInput
-            style={styles.textInput}
-            placeholder="francisco.requena@urp.edu.pe"
-            placeholderTextColor={palette.neutral[400]}
-            value={correo}
-            onChangeText={setCorreo}
+          <FormField
+            ref={correoRef}
+            control={control}
+            name="correo"
+            label="Correo institucional"
+            icon="mail-outline"
+            placeholder="usuario@urp.edu.pe"
             keyboardType="email-address"
             autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            returnKeyType="next"
+            onSubmitEditing={() => claveRef.current?.focus()}
           />
-        </View>
 
-        {/* Campo: Contraseña */}
-        <Text style={styles.labelTitle}>Contraseña</Text>
-        <View style={styles.inputContainer}>
-          <Ionicons
-            name="lock-closed-outline"
-            size={18}
-            color={colors.textSecondary}
+          <FormField
+            ref={claveRef}
+            control={control}
+            name="clave"
+            label="Contraseña"
+            icon="lock-closed-outline"
+            secureToggle
+            placeholder="Mínimo 6 caracteres y un número"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="new-password"
+            returnKeyType="next"
+            onSubmitEditing={() => confirmarRef.current?.focus()}
           />
-          <TextInput
-            style={styles.textInput}
-            placeholder="••••••••••••"
-            placeholderTextColor={palette.neutral[400]}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-          />
-          <Pressable onPress={() => setShowPassword(!showPassword)}>
-            <Ionicons
-              name={showPassword ? "eye-off-outline" : "eye-outline"}
-              size={18}
-              color={colors.textSecondary}
-            />
-          </Pressable>
-        </View>
 
-        {/* Campo: Confirmar contraseña */}
-        <Text style={styles.labelTitle}>Confirmar contraseña</Text>
-        <View style={styles.inputContainer}>
-          <Ionicons
-            name="shield-checkmark-outline"
-            size={18}
-            color={colors.textSecondary}
+          <FormField
+            ref={confirmarRef}
+            control={control}
+            name="confirmarClave"
+            label="Confirmar contraseña"
+            icon="shield-checkmark-outline"
+            secureToggle
+            placeholder="Repite tu contraseña"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="new-password"
+            returnKeyType="send"
+            onSubmitEditing={handleSubmit(onSubmit)}
           />
-          <TextInput
-            style={styles.textInput}
-            placeholder="••••••••••••"
-            placeholderTextColor={palette.neutral[400]}
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            secureTextEntry={!showPassword}
-          />
-        </View>
 
-        {/* Checkbox Términos */}
-        <Pressable
-          style={styles.checkboxRow}
-          onPress={() => setAceptaTerminos(!aceptaTerminos)}
-        >
-          <View
-            style={[styles.checkbox, aceptaTerminos && styles.checkboxChecked]}
-          >
-            {aceptaTerminos && (
-              <Ionicons name="checkmark" size={12} color="#FFFFFF" />
+          <Controller
+            control={control}
+            name="aceptaTerminos"
+            render={({ field: { value, onChange }, fieldState: { error } }) => (
+              <View>
+                <Pressable
+                  style={styles.checkboxRow}
+                  onPress={() => onChange(!value)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: value }}
+                >
+                  <View
+                    style={[styles.checkbox, value && styles.checkboxChecked]}
+                  >
+                    {value && (
+                      <Ionicons name="checkmark" size={12} color="#FFFFFF" />
+                    )}
+                  </View>
+                  <Text style={styles.checkboxText}>
+                    Acepto los{" "}
+                    <Text style={styles.linkText}>Términos de Servicio</Text> y
+                    la política de privacidad de Stuhbit.
+                  </Text>
+                </Pressable>
+                {error?.message ? (
+                  <Text style={styles.errorText} accessibilityRole="alert">
+                    {error.message}
+                  </Text>
+                ) : null}
+              </View>
             )}
-          </View>
-          <Text style={styles.checkboxText}>
-            Acepto los <Text style={styles.linkText}>Términos de Servicio</Text>{" "}
-            y la política de privacidad de Stuhbit.
-          </Text>
-        </Pressable>
+          />
 
-        {/* Botón Registrarse */}
-        <Pressable
-          style={({ pressed }) => [
-            styles.primaryButton,
-            pressed && styles.pressed,
-            cargando && styles.buttonDisabled,
-          ]}
-          onPress={handleRegister}
-          disabled={cargando}
-        >
-          <Text style={styles.primaryButtonText}>
-            {cargando ? "Registrando..." : "Registrarse"}
-          </Text>
-          <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-        </Pressable>
-
-        {/* Footer para volver al login */}
-        <View style={styles.footerRow}>
-          <Text style={styles.footerText}>¿Ya tienes cuenta?</Text>
-          <Pressable onPress={() => navigation.goBack()}>
-            <Text style={styles.linkText}>
-              ¡Ya tengo cuenta! Iniciar sesión
+          <Pressable
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed && styles.pressed,
+              isSubmitting && styles.buttonDisabled,
+            ]}
+            onPress={handleSubmit(onSubmit)}
+            disabled={isSubmitting}
+          >
+            <Text style={styles.primaryButtonText}>
+              {isSubmitting ? "Creando cuenta..." : "Registrarse"}
             </Text>
+            <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
           </Pressable>
-        </View>
-      </ScrollView>
+
+          <View style={styles.footerRow}>
+            <Text style={styles.footerText}>¿Ya tienes cuenta?</Text>
+            <Pressable onPress={() => navigation.goBack()}>
+              <Text style={styles.linkText}>Inicia sesión</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoid>
     </View>
   );
 }
@@ -315,6 +316,11 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   pressed: { opacity: 0.85 },
+  errorText: {
+    fontSize: fontSize.xs,
+    color: colors.danger,
+    marginBottom: 6,
+  },
 
   footerRow: {
     flexDirection: "row",

@@ -46,9 +46,10 @@ export async function obtenerEventosGoogleCalendar(accessToken) {
     limiteTreintaDias.setHours(23, 59, 59, 999);
     const timeMaxISO = limiteTreintaDias.toISOString();
 
-    console.log(
-      `🔍 [Google API] Consultando asignaturas entre ${timeMinISO} y ${timeMaxISO}`,
-    );
+    if (__DEV__)
+      console.log(
+        `🔍 [Google API] Consultando asignaturas entre ${timeMinISO} y ${timeMaxISO}`,
+      );
 
     const listRes = await fetch(
       "https://www.googleapis.com/calendar/v3/users/me/calendarList",
@@ -82,10 +83,11 @@ export async function obtenerEventosGoogleCalendar(accessToken) {
       return !esFestivo;
     });
 
-    console.log(
-      `📅 Calendarios de asignaturas filtrados (${calendariosValidos.length}):`,
-      calendariosValidos.map((c) => c.summary || c.id),
-    );
+    if (__DEV__)
+      console.log(
+        `📅 Calendarios de asignaturas filtrados (${calendariosValidos.length}):`,
+        calendariosValidos.map((c) => c.summary || c.id),
+      );
 
     let todosLosItems = [];
 
@@ -182,8 +184,9 @@ export async function guardarEventosEnSupabase(eventosParsed, userId) {
     }
   }
 
-  console.log(
-    `✅ ${cursosProcesados.length} asignaturas filtradas guardadas en la tabla courses.`,
-  );
+  if (__DEV__)
+    console.log(
+      `✅ ${cursosProcesados.length} asignaturas filtradas guardadas en la tabla courses.`,
+    );
   return cursosProcesados;
 }

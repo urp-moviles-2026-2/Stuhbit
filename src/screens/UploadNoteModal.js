@@ -14,6 +14,8 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
+import { useHeaderHeight } from "@react-navigation/elements";
+import KeyboardAvoid from "../components/KeyboardAvoid.js";
 import * as ImagePicker from "expo-image-picker";
 
 import {
@@ -34,6 +36,7 @@ const COLOR_DOTS = [
 
 export default function UploadNoteModal() {
   const navigation = useNavigation();
+  const headerHeight = useHeaderHeight();
 
   const [titulo, setTitulo] = useState("");
   const [contenido, setContenido] = useState("");
@@ -143,175 +146,181 @@ export default function UploadNoteModal() {
 
   return (
     <View style={styles.backdrop}>
-      <View style={styles.modalCard}>
-        {/* Handle Bar Superior */}
-        <View style={styles.handleBar} />
+      <KeyboardAvoid offset={headerHeight} style={styles.avoid}>
+        <View style={styles.modalCard}>
+          {/* Handle Bar Superior */}
+          <View style={styles.handleBar} />
 
-        {/* Encabezado */}
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.modalTitle}>Nuevo Apunte</Text>
-            <Text style={styles.modalSubtitle}>
-              Escribe tus notas o toma una foto de la clase.
-            </Text>
-          </View>
-          <Pressable
-            style={styles.closeBtn}
-            onPress={() => navigation.goBack()}
-          >
-            <Ionicons
-              name="close-outline"
-              size={20}
-              color={palette.neutral?.[700] || "#334155"}
-            />
-          </Pressable>
-        </View>
-
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.formScroll}
-        >
-          {/* Título del Apunte */}
-          <Text style={styles.fieldLabel}>Título del apunte</Text>
-          <View style={styles.inputWrapper}>
-            <TextInput
-              style={styles.textInput}
-              placeholder="Ej. Patrones de Diseño y State"
-              placeholderTextColor={palette.neutral?.[400] || "#94A3B8"}
-              value={titulo}
-              onChangeText={setTitulo}
-            />
-          </View>
-
-          {/* Materia / Asignatura */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.fieldLabel}>Materia / Asignatura</Text>
-            <View style={styles.requiredBadge}>
-              <Text style={styles.requiredBadgeText}>Obligatorio</Text>
+          {/* Encabezado */}
+          <View style={styles.headerRow}>
+            <View>
+              <Text style={styles.modalTitle}>Nuevo Apunte</Text>
+              <Text style={styles.modalSubtitle}>
+                Escribe tus notas o toma una foto de la clase.
+              </Text>
             </View>
-          </View>
-
-          {cargandoCursos ? (
-            <ActivityIndicator
-              size="small"
-              color={colors.primary}
-              style={{ marginVertical: 8 }}
-            />
-          ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.pillsScroll}
+            <Pressable
+              style={styles.closeBtn}
+              onPress={() => navigation.goBack()}
             >
-              {cursos.map((curso, index) => {
-                const isSelected = cursoSeleccionado?.id === curso.id;
-                const dotColor = COLOR_DOTS[index % COLOR_DOTS.length];
-                return (
-                  <Pressable
-                    key={curso.id}
-                    style={[
-                      styles.materiaPill,
-                      isSelected && styles.activeMateriaPill,
-                    ]}
-                    onPress={() => setCursoSeleccionado(curso)}
-                  >
-                    {isSelected ? (
-                      <Ionicons
-                        name="checkmark"
-                        size={14}
-                        color={palette.white}
-                      />
-                    ) : (
-                      <View
-                        style={[styles.colorDot, { backgroundColor: dotColor }]}
-                      />
-                    )}
-                    <Text
-                      style={[
-                        styles.materiaPillText,
-                        isSelected && styles.activeMateriaPillText,
-                      ]}
-                    >
-                      #{curso.name.replace(/\s+/g, "")}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          )}
-
-          {/* Área de Contenido */}
-          <Text style={styles.fieldLabel}>Contenido</Text>
-          <View style={styles.textAreaWrapper}>
-            <TextInput
-              style={styles.textAreaInput}
-              placeholder="Escribe las ideas principales, fórmulas o recordatorios..."
-              placeholderTextColor={palette.neutral?.[400] || "#94A3B8"}
-              value={contenido}
-              onChangeText={setContenido}
-              multiline
-              numberOfLines={4}
-            />
+              <Ionicons
+                name="close-outline"
+                size={20}
+                color={palette.neutral?.[700] || "#334155"}
+              />
+            </Pressable>
           </View>
 
-          {/* Vista previa si se tomó una foto */}
-          {fotoUri && (
-            <View style={styles.previewBox}>
-              <Image source={{ uri: fotoUri }} style={styles.previewImage} />
-              <Pressable
-                style={styles.removePhotoBtn}
-                onPress={() => setFotoUri(null)}
-              >
-                <Ionicons name="trash-outline" size={16} color="#EF4444" />
-                <Text style={styles.removePhotoText}>Quitar Foto</Text>
-              </Pressable>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.formScroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* Título del Apunte */}
+            <Text style={styles.fieldLabel}>Título del apunte</Text>
+            <View style={styles.inputWrapper}>
+              <TextInput
+                style={styles.textInput}
+                placeholder="Ej. Patrones de Diseño y State"
+                placeholderTextColor={palette.neutral?.[400] || "#94A3B8"}
+                value={titulo}
+                onChangeText={setTitulo}
+              />
             </View>
-          )}
-        </ScrollView>
 
-        {/* Botones de Acción */}
-        <View style={styles.footerContainer}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.btnCrear,
-              pressed && styles.btnPressed,
-              guardando && styles.btnDisabled,
-            ]}
-            onPress={handleCrearApunte}
-            disabled={guardando}
-          >
-            {guardando ? (
-              <ActivityIndicator color={palette.white} />
+            {/* Materia / Asignatura */}
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.fieldLabel}>Materia / Asignatura</Text>
+              <View style={styles.requiredBadge}>
+                <Text style={styles.requiredBadgeText}>Obligatorio</Text>
+              </View>
+            </View>
+
+            {cargandoCursos ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.primary}
+                style={{ marginVertical: 8 }}
+              />
             ) : (
-              <>
-                <Ionicons
-                  name="add-circle-outline"
-                  size={22}
-                  color={palette.white}
-                />
-                <Text style={styles.btnCrearText}>Crear Apunte</Text>
-              </>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.pillsScroll}
+              >
+                {cursos.map((curso, index) => {
+                  const isSelected = cursoSeleccionado?.id === curso.id;
+                  const dotColor = COLOR_DOTS[index % COLOR_DOTS.length];
+                  return (
+                    <Pressable
+                      key={curso.id}
+                      style={[
+                        styles.materiaPill,
+                        isSelected && styles.activeMateriaPill,
+                      ]}
+                      onPress={() => setCursoSeleccionado(curso)}
+                    >
+                      {isSelected ? (
+                        <Ionicons
+                          name="checkmark"
+                          size={14}
+                          color={palette.white}
+                        />
+                      ) : (
+                        <View
+                          style={[
+                            styles.colorDot,
+                            { backgroundColor: dotColor },
+                          ]}
+                        />
+                      )}
+                      <Text
+                        style={[
+                          styles.materiaPillText,
+                          isSelected && styles.activeMateriaPillText,
+                        ]}
+                      >
+                        #{curso.name.replace(/\s+/g, "")}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
             )}
-          </Pressable>
 
-          <Pressable
-            style={({ pressed }) => [
-              styles.btnEscanear,
-              pressed && styles.btnPressed,
-            ]}
-            onPress={handleTomarFoto}
-          >
-            <Ionicons
-              name="camera-outline"
-              size={20}
-              color={colors.primary || "#4F46E5"}
-            />
-            <Text style={styles.btnEscanearText}>
-              {fotoUri ? "Cambiar Foto" : "Tomar Foto"}
-            </Text>
-          </Pressable>
+            {/* Área de Contenido */}
+            <Text style={styles.fieldLabel}>Contenido</Text>
+            <View style={styles.textAreaWrapper}>
+              <TextInput
+                style={styles.textAreaInput}
+                placeholder="Escribe las ideas principales, fórmulas o recordatorios..."
+                placeholderTextColor={palette.neutral?.[400] || "#94A3B8"}
+                value={contenido}
+                onChangeText={setContenido}
+                multiline
+                numberOfLines={4}
+              />
+            </View>
+
+            {/* Vista previa si se tomó una foto */}
+            {fotoUri && (
+              <View style={styles.previewBox}>
+                <Image source={{ uri: fotoUri }} style={styles.previewImage} />
+                <Pressable
+                  style={styles.removePhotoBtn}
+                  onPress={() => setFotoUri(null)}
+                >
+                  <Ionicons name="trash-outline" size={16} color="#EF4444" />
+                  <Text style={styles.removePhotoText}>Quitar Foto</Text>
+                </Pressable>
+              </View>
+            )}
+          </ScrollView>
+
+          {/* Botones de Acción */}
+          <View style={styles.footerContainer}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.btnCrear,
+                pressed && styles.btnPressed,
+                guardando && styles.btnDisabled,
+              ]}
+              onPress={handleCrearApunte}
+              disabled={guardando}
+            >
+              {guardando ? (
+                <ActivityIndicator color={palette.white} />
+              ) : (
+                <>
+                  <Ionicons
+                    name="add-circle-outline"
+                    size={22}
+                    color={palette.white}
+                  />
+                  <Text style={styles.btnCrearText}>Crear Apunte</Text>
+                </>
+              )}
+            </Pressable>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.btnEscanear,
+                pressed && styles.btnPressed,
+              ]}
+              onPress={handleTomarFoto}
+            >
+              <Ionicons
+                name="camera-outline"
+                size={20}
+                color={colors.primary || "#4F46E5"}
+              />
+              <Text style={styles.btnEscanearText}>
+                {fotoUri ? "Cambiar Foto" : "Tomar Foto"}
+              </Text>
+            </Pressable>
+          </View>
         </View>
-      </View>
+      </KeyboardAvoid>
     </View>
   );
 }
@@ -320,6 +329,9 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: "rgba(15, 23, 42, 0.4)",
+    justifyContent: "flex-end",
+  },
+  avoid: {
     justifyContent: "flex-end",
   },
   modalCard: {

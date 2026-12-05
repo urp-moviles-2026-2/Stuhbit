@@ -1,12 +1,10 @@
-// src/components/organisms/ScheduleBlockModal.js
-import React, { useState, useEffect } from "react";
+// src/screens/ScheduleBlockModal.js
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  Modal,
   Pressable,
-  TextInput,
   ScrollView,
   ActivityIndicator,
   Platform,
@@ -15,10 +13,21 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useDispatch } from "react-redux";
 import { useNavigation } from "@react-navigation/native";
+import { useForm, Controller } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 
 import { addBlock } from "../store/scheduleSlice.js";
 import { insertBloqueRemoto, fetchMisCursos } from "../services/scheduleApi.js";
 import { colors, palette, spacing, fontSize, radius } from "../theme";
+import {
+  blockSchema,
+  blockVacio,
+  DIAS_SEMANA,
+  NIVELES_PRIORIDAD,
+} from "../schemas/blockSchema.js";
+import { diaDeHoy } from "../a2ui/fecha.js";
+import FormField from "../components/FormField.js";
+import KeyboardAvoid from "../components/KeyboardAvoid.js";
 
 // Colores para los indicadores de materias utilizando la paleta centralizada
 const COLOR_DOTS = [
@@ -37,53 +46,81 @@ const DURACIONES = [
   { id: "2h", label: "2h", minutes: 120 },
 ];
 
+const PRIORIDAD_UI = {
+  Normal: { dot: "#6B7280", activo: "activePriorityNormal" },
+  Media: { dot: "#F59E0B", activo: "activePriorityMedia" },
+  Alta: { dot: "#D97706", activo: "activePriorityAlta" },
+};
+
+const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
 function calcularHoraFin(horaInicio = "08:00", duracionMinutos = 60) {
   const match = /^(\d{1,2}):(\d{2})$/.exec(horaInicio.trim());
-  if (!match) return "09:00";
+  if (!match) return null;
 
   const horas = Number(match[1]);
   const minutos = Number(match[2]);
-  if (
-    Number.isNaN(horas) ||
-    Number.isNaN(minutos) ||
-    horas < 0 ||
-    horas > 23 ||
-    minutos < 0 ||
-    minutos > 59
-  ) {
-    return "09:00";
-  }
+  if (horas > 23 || minutos > 59) return null;
 
-  const totalMinutos = (horas * 60 + minutos + duracionMinutos) % (24 * 60);
-  const finHoras = String(Math.floor(totalMinutos / 60)).padStart(2, "0");
-  const finMinutos = String(totalMinutos % 60).padStart(2, "0");
+  // Si cruza la medianoche no hay hora de fin válida el mismo día.
+  const total = horas * 60 + minutos + duracionMinutos;
+  if (total >= 24 * 60) return "23:59";
+
+  const finHoras = String(Math.floor(total / 60)).padStart(2, "0");
+  const finMinutos = String(total % 60).padStart(2, "0");
   return `${finHoras}:${finMinutos}`;
+}
+
+function avisar(titulo, mensaje) {
+  if (Platform.OS === "web") window.alert(mensaje);
+  else Alert.alert(titulo, mensaje);
 }
 
 export default function ScheduleBlockModal({ visible, onClose }) {
   const dispatch = useDispatch();
   const navigation = useNavigation();
 
-  // Estados del Formulario
-  const [titulo, setTitulo] = useState("");
-  const [cursoSeleccionado, setCursoSeleccionado] = useState(null);
-  const [duracionSeleccionada, setDuracionSeleccionada] = useState(
-    DURACIONES[1],
-  ); // por defecto 1h
-  const [horaInicio, setHoraInicio] = useState("10:00");
-  const [horaFin, setHoraFin] = useState(() => calcularHoraFin("10:00", 60));
-  const [prioridad, setPrioridad] = useState("Media"); // 'Normal' | 'Media' | 'Alta'
-  const [notas, setNotas] = useState("");
+  const {
+    control,
+    handleSubmit,
+    reset,
+    setValue,
+    watch,
+    formState: { isSubmitting },
+  } = useForm({
+    resolver: zodResolver(blockSchema),
+    defaultValues: { ...blockVacio, dia: diaDeHoy() },
+    mode: "onBlur",
+    reValidateMode: "onChange",
+  });
 
-  // Cursos reales desde Supabase
+  const notasRef = useRef(null);
+  const [duracion, setDuracion] = useState(DURACIONES[1]); // por defecto 1h
   const [listaCursos, setListaCursos] = useState([]);
   const [cargandoCursos, setCargandoCursos] = useState(false);
-  const [guardando, setGuardando] = useState(false);
 
-  // Recalcula la hora de fin previsto cuando cambia la hora de inicio o la duración seleccionada
+  const horaInicio = watch("horaInicio");
+  const horaFin = watch("horaFin");
+
+  // La hora de fin sigue a la duración elegida, salvo que el usuario la haya
+  // editado a mano (entonces ya no coincide con inicio + duración).
+  const inicioPrevio = useRef(horaInicio);
   useEffect(() => {
-    setHoraFin(calcularHoraFin(horaInicio, duracionSeleccionada.minutes));
-  }, [horaInicio, duracionSeleccionada]);
+    const previo = inicioPrevio.current;
+    inicioPrevio.current = horaInicio;
+    if (!duracion || !TIME_REGEX.test(horaInicio)) return;
+
+    const seguiaLaDuracion =
+      previo === horaInicio ||
+      calcularHoraFin(previo, duracion.minutes) === horaFin;
+    if (!seguiaLaDuracion) return;
+
+    const nuevoFin = calcularHoraFin(horaInicio, duracion.minutes);
+    if (nuevoFin && nuevoFin !== horaFin) {
+      setValue("horaFin", nuevoFin, { shouldValidate: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [horaInicio, duracion]);
 
   // Cierre seguro (soporta invocación como Modal o como Pantalla)
   const cerrarModalOScreen = () => {
@@ -95,9 +132,8 @@ export default function ScheduleBlockModal({ visible, onClose }) {
   };
 
   useEffect(() => {
-    if (visible !== false) {
-      cargarCursosDinamicos();
-    }
+    if (visible !== false) cargarCursosDinamicos();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
   const cargarCursosDinamicos = async () => {
@@ -105,11 +141,7 @@ export default function ScheduleBlockModal({ visible, onClose }) {
       setCargandoCursos(true);
       const cursosBD = await fetchMisCursos();
       setListaCursos(cursosBD);
-      if (cursosBD.length > 0) {
-        setCursoSeleccionado(cursosBD[0]);
-      } else {
-        setCursoSeleccionado(null);
-      }
+      setValue("cursoId", cursosBD.length > 0 ? String(cursosBD[0].id) : "");
     } catch (err) {
       console.error("Error al cargar lista de cursos:", err);
     } finally {
@@ -117,53 +149,38 @@ export default function ScheduleBlockModal({ visible, onClose }) {
     }
   };
 
-  const handleGuardarBloque = async () => {
-    if (!titulo.trim()) {
-      const msg = "Por favor ingresa el título o meta del bloque.";
-      Platform.OS === "web"
-        ? window.alert(msg)
-        : Alert.alert("Campo Requerido", msg);
-      return;
-    }
-
-    if (!cursoSeleccionado) {
-      const msg = "Debes seleccionar una asignatura.";
-      Platform.OS === "web"
-        ? window.alert(msg)
-        : Alert.alert("Asignatura requerida", msg);
+  // Solo se ejecuta con datos que ya pasaron el esquema de Zod.
+  const onSubmit = async (datos) => {
+    const curso = listaCursos.find((c) => String(c.id) === datos.cursoId);
+    if (!curso) {
+      avisar("Asignatura requerida", "Debes seleccionar una asignatura.");
       return;
     }
 
     try {
-      setGuardando(true);
+      const tipo = datos.prioridad === "Alta" ? "examen" : "estudio";
 
-      const nuevoBloquePayload = {
-        titulo: titulo.trim(),
-        curso: cursoSeleccionado.code || cursoSeleccionado.name,
-        course_id: cursoSeleccionado.id,
-        horaInicio,
-        horaFin,
-        dia: "Hoy",
-        notes: notas.trim(),
-        type: prioridad === "Alta" ? "examen" : "estudio",
+      const bloqueRemoto = await insertBloqueRemoto({
+        titulo: datos.titulo,
+        curso: curso.code || curso.name,
+        course_id: curso.id,
+        dia: datos.dia,
+        horaInicio: datos.horaInicio,
+        horaFin: datos.horaFin,
+        notes: datos.notas || "",
+        type: tipo,
         status: "pendiente",
-      };
+      });
 
-      const bloqueRemoto = await insertBloqueRemoto(nuevoBloquePayload);
-      dispatch(addBlock(bloqueRemoto));
+      // El servicio remoto no devuelve type ni courseId: los conservamos aquí.
+      dispatch(addBlock({ ...bloqueRemoto, type: tipo, courseId: curso.id }));
 
-      // Reset y cerrar seguro
-      setTitulo("");
-      setNotas("");
+      reset({ ...blockVacio, dia: diaDeHoy(), cursoId: String(curso.id) });
+      setDuracion(DURACIONES[1]);
       cerrarModalOScreen();
     } catch (err) {
       console.error("Error al crear bloque:", err);
-      const errorMsg = err.message || "No se pudo crear el bloque de estudio.";
-      Platform.OS === "web"
-        ? window.alert(errorMsg)
-        : Alert.alert("Error", errorMsg);
-    } finally {
-      setGuardando(false);
+      avisar("Error", err.message || "No se pudo crear el bloque de estudio.");
     }
   };
 
@@ -173,18 +190,11 @@ export default function ScheduleBlockModal({ visible, onClose }) {
   };
 
   return (
-    <Modal
-      visible={visible !== undefined ? visible : true}
-      animationType="slide"
-      transparent={true}
-      onRequestClose={cerrarModalOScreen}
-    >
-      <View style={styles.backdrop}>
+    <View style={styles.backdrop}>
+      <KeyboardAvoid style={styles.avoid}>
         <View style={styles.modalCard}>
-          {/* Top Handle Bar */}
           <View style={styles.handleBar} />
 
-          {/* Encabezado con Botón Cerrar */}
           <View style={styles.headerRow}>
             <View>
               <Text style={styles.modalTitle}>Añadir Bloque de Estudio</Text>
@@ -204,6 +214,7 @@ export default function ScheduleBlockModal({ visible, onClose }) {
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.formScroll}
+            keyboardShouldPersistTaps="handled"
           >
             {/* 1. Materia / Asignatura */}
             <View style={styles.sectionRowHeader}>
@@ -237,112 +248,160 @@ export default function ScheduleBlockModal({ visible, onClose }) {
                 </Pressable>
               </View>
             ) : (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.pillsScroll}
-              >
-                {listaCursos.map((curso, index) => {
-                  const isSelected = cursoSeleccionado?.id === curso.id;
-                  const dotColor = COLOR_DOTS[index % COLOR_DOTS.length];
-                  return (
-                    <Pressable
-                      key={curso.id}
-                      style={[
-                        styles.materiaPill,
-                        isSelected && styles.activeMateriaPill,
-                      ]}
-                      onPress={() => setCursoSeleccionado(curso)}
+              <Controller
+                control={control}
+                name="cursoId"
+                render={({
+                  field: { value, onChange },
+                  fieldState: { error },
+                }) => (
+                  <View>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.pillsScroll}
+                      keyboardShouldPersistTaps="handled"
                     >
-                      <View
-                        style={[
-                          styles.colorDot,
-                          {
-                            backgroundColor: isSelected
-                              ? palette.white
-                              : dotColor,
-                          },
-                        ]}
-                      />
-                      <Text
-                        style={[
-                          styles.materiaPillText,
-                          isSelected && styles.activeMateriaPillText,
-                        ]}
-                      >
-                        {curso.name}
+                      {listaCursos.map((curso, index) => {
+                        const isSelected = value === String(curso.id);
+                        const dotColor = COLOR_DOTS[index % COLOR_DOTS.length];
+                        return (
+                          <Pressable
+                            key={curso.id}
+                            style={[
+                              styles.materiaPill,
+                              isSelected && styles.activeMateriaPill,
+                            ]}
+                            onPress={() => onChange(String(curso.id))}
+                          >
+                            <View
+                              style={[
+                                styles.colorDot,
+                                {
+                                  backgroundColor: isSelected
+                                    ? palette.white
+                                    : dotColor,
+                                },
+                              ]}
+                            />
+                            <Text
+                              style={[
+                                styles.materiaPillText,
+                                isSelected && styles.activeMateriaPillText,
+                              ]}
+                            >
+                              {curso.name}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                    {error?.message ? (
+                      <Text style={styles.errorText} accessibilityRole="alert">
+                        {error.message}
                       </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
+                    ) : null}
+                  </View>
+                )}
+              />
             )}
 
             {/* 2. Título o Meta del Bloque */}
-            <Text style={styles.fieldLabel}>Título o Meta del Bloque</Text>
-            <View style={styles.inputIconWrapper}>
-              <Ionicons
-                name="create-outline"
-                size={18}
-                color={palette.neutral?.[500] || "#64748B"}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                style={styles.textInputWithIcon}
-                placeholder="Derivadas Parciales y Guía 4"
-                placeholderTextColor={palette.neutral?.[400] || "#94A3B8"}
-                value={titulo}
-                onChangeText={setTitulo}
-              />
-            </View>
+            <FormField
+              control={control}
+              name="titulo"
+              label="Título o Meta del Bloque"
+              icon="create-outline"
+              placeholder="Derivadas Parciales y Guía 4"
+              returnKeyType="next"
+              maxLength={60}
+            />
 
-            {/* 3. Horario & Duración Estimada */}
+            {/* 3. Día */}
+            <Text style={styles.fieldLabel}>Día</Text>
+            <Controller
+              control={control}
+              name="dia"
+              render={({
+                field: { value, onChange },
+                fieldState: { error },
+              }) => (
+                <View>
+                  <View style={styles.diasRow}>
+                    {DIAS_SEMANA.map((dia) => {
+                      const activo = value === dia;
+                      return (
+                        <Pressable
+                          key={dia}
+                          style={[
+                            styles.diaChip,
+                            activo && styles.activeDurChip,
+                          ]}
+                          onPress={() => onChange(dia)}
+                        >
+                          <Text
+                            style={[
+                              styles.durChipText,
+                              activo && styles.activeDurChipText,
+                            ]}
+                          >
+                            {dia.slice(0, 3)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {error?.message ? (
+                    <Text style={styles.errorText} accessibilityRole="alert">
+                      {error.message}
+                    </Text>
+                  ) : null}
+                </View>
+              )}
+            />
+
+            {/* 4. Horario & Duración Estimada */}
             <Text style={styles.fieldLabel}>Horario & Duración Estimada</Text>
             <View style={styles.timeInputsRow}>
-              {/* Inicio */}
-              <View style={styles.timeCard}>
-                <View>
-                  <Text style={styles.timeCardLabel}>Inicio</Text>
-                  <TextInput
-                    style={styles.timeCardInput}
-                    value={horaInicio}
-                    onChangeText={setHoraInicio}
-                  />
-                </View>
-                <Ionicons
-                  name="time-outline"
-                  size={20}
-                  color={colors.primary}
+              <View style={styles.timeField}>
+                <FormField
+                  control={control}
+                  name="horaInicio"
+                  label="Inicio"
+                  icon="time-outline"
+                  placeholder="HH:MM"
+                  maxLength={5}
+                  returnKeyType="next"
                 />
               </View>
-
-              {/* Fin Previsto */}
-              <View style={styles.timeCard}>
-                <View>
-                  <Text style={styles.timeCardLabel}>Fin previsto</Text>
-                  <TextInput
-                    style={styles.timeCardInput}
-                    value={horaFin}
-                    onChangeText={setHoraFin}
-                  />
-                </View>
-                <Ionicons
-                  name="refresh-outline"
-                  size={20}
-                  color={colors.primary}
+              <View style={styles.timeField}>
+                <FormField
+                  control={control}
+                  name="horaFin"
+                  label="Fin previsto"
+                  icon="refresh-outline"
+                  placeholder="HH:MM"
+                  maxLength={5}
+                  returnKeyType="next"
+                  onSubmitEditing={() => notasRef.current?.focus()}
                 />
               </View>
             </View>
 
-            {/* Chips de duración rápida */}
             <View style={styles.durationsRow}>
               {DURACIONES.map((durItem) => {
-                const isAct = duracionSeleccionada.id === durItem.id;
+                const isAct = duracion?.id === durItem.id;
                 return (
                   <Pressable
                     key={durItem.id}
                     style={[styles.durChip, isAct && styles.activeDurChip]}
-                    onPress={() => setDuracionSeleccionada(durItem)}
+                    onPress={() => {
+                      setDuracion(durItem);
+                      const fin = calcularHoraFin(horaInicio, durItem.minutes);
+                      if (fin) {
+                        setValue("horaFin", fin, { shouldValidate: true });
+                      }
+                    }}
                   >
                     <Text
                       style={[
@@ -357,86 +416,70 @@ export default function ScheduleBlockModal({ visible, onClose }) {
               })}
             </View>
 
-            {/* 4. Nivel de Prioridad */}
+            {/* 5. Nivel de Prioridad */}
             <Text style={styles.fieldLabel}>Nivel de Prioridad</Text>
-            <View style={styles.priorityRow}>
-              {/* Normal */}
-              <Pressable
-                style={[
-                  styles.priorityBtn,
-                  prioridad === "Normal" && styles.activePriorityNormal,
-                ]}
-                onPress={() => setPrioridad("Normal")}
-              >
-                <View
-                  style={[styles.priorityDot, { backgroundColor: "#6B7280" }]}
-                />
-                <Text
-                  style={[
-                    styles.priorityText,
-                    prioridad === "Normal" && styles.activePriorityText,
-                  ]}
-                >
-                  Normal
-                </Text>
-              </Pressable>
+            <Controller
+              control={control}
+              name="prioridad"
+              render={({ field: { value, onChange } }) => (
+                <View style={styles.priorityRow}>
+                  {NIVELES_PRIORIDAD.map((nivel) => {
+                    const ui = PRIORIDAD_UI[nivel];
+                    const activo = value === nivel;
+                    return (
+                      <Pressable
+                        key={nivel}
+                        style={[
+                          styles.priorityBtn,
+                          activo && styles[ui.activo],
+                        ]}
+                        onPress={() => onChange(nivel)}
+                      >
+                        <View
+                          style={[
+                            styles.priorityDot,
+                            { backgroundColor: ui.dot },
+                          ]}
+                        />
+                        <Text
+                          style={[
+                            styles.priorityText,
+                            activo && styles.activePriorityText,
+                          ]}
+                        >
+                          {nivel}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            />
 
-              {/* Media */}
-              <Pressable
-                style={[
-                  styles.priorityBtn,
-                  prioridad === "Media" && styles.activePriorityMedia,
-                ]}
-                onPress={() => setPrioridad("Media")}
-              >
-                <View
-                  style={[styles.priorityDot, { backgroundColor: "#F59E0B" }]}
-                />
-                <Text
-                  style={[
-                    styles.priorityText,
-                    prioridad === "Media" && styles.activePriorityText,
-                  ]}
-                >
-                  Media
-                </Text>
-              </Pressable>
-
-              {/* Alta */}
-              <Pressable
-                style={[
-                  styles.priorityBtn,
-                  prioridad === "Alta" && styles.activePriorityAlta,
-                ]}
-                onPress={() => setPrioridad("Alta")}
-              >
-                <View
-                  style={[styles.priorityDot, { backgroundColor: "#D97706" }]}
-                />
-                <Text
-                  style={[
-                    styles.priorityText,
-                    prioridad === "Alta" && styles.activePriorityText,
-                  ]}
-                >
-                  Alta
-                </Text>
-              </Pressable>
-            </View>
+            {/* 6. Notas */}
+            <FormField
+              ref={notasRef}
+              control={control}
+              name="notas"
+              label="Notas (opcional)"
+              placeholder="Capítulos, ejercicios, recordatorios..."
+              multiline
+              numberOfLines={3}
+              maxLength={200}
+            />
           </ScrollView>
 
-          {/* Botón Principal y Borrador */}
           <View style={styles.footerContainer}>
             <Pressable
               style={({ pressed }) => [
                 styles.btnCrear,
                 pressed && styles.btnPressed,
-                guardando && styles.btnDisabled,
+                isSubmitting && styles.btnDisabled,
               ]}
-              onPress={handleGuardarBloque}
-              disabled={guardando}
+              onPress={handleSubmit(onSubmit)}
+              disabled={isSubmitting}
             >
-              {guardando ? (
+              {isSubmitting ? (
                 <ActivityIndicator color={palette.white} />
               ) : (
                 <>
@@ -453,12 +496,12 @@ export default function ScheduleBlockModal({ visible, onClose }) {
             </Pressable>
 
             <Pressable onPress={cerrarModalOScreen} style={styles.btnBorrador}>
-              <Text style={styles.btnBorradorText}>Guardar como borrador</Text>
+              <Text style={styles.btnBorradorText}>Cancelar</Text>
             </Pressable>
           </View>
         </View>
-      </View>
-    </Modal>
+      </KeyboardAvoid>
+    </View>
   );
 }
 
@@ -466,6 +509,9 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: "rgba(15, 23, 42, 0.4)",
+    justifyContent: "flex-end",
+  },
+  avoid: {
     justifyContent: "flex-end",
   },
   modalCard: {
@@ -517,6 +563,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+  },
+  errorText: {
+    fontSize: fontSize.xs ?? 12,
+    color: colors.danger,
+    marginTop: 2,
+  },
+  diasRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  diaChip: {
+    backgroundColor: colors.background || "#F8FAFC",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: radius.md ?? 12,
+  },
+  timeField: {
+    flex: 1,
   },
   fieldLabel: {
     fontSize: fontSize.xs ?? 13,

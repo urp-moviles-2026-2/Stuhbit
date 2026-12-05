@@ -63,14 +63,14 @@ export default function BlockDetailScreen() {
   // Lógica centralizada para ejecutar la eliminación
   const ejecutarEliminacion = async () => {
     try {
-      console.log("🗑️ Iniciando borrado para el ID:", targetId);
+      if (__DEV__) console.log("🗑️ Iniciando borrado para el ID:", targetId);
 
       if (targetId) {
         await eliminarBloqueRemoto(targetId);
       }
 
       dispatch(deleteBlock(targetId));
-      console.log("✅ Bloque eliminado exitosamente de Redux");
+      if (__DEV__) console.log("✅ Bloque eliminado exitosamente de Redux");
 
       navigation.goBack();
     } catch (err) {
