@@ -57,13 +57,13 @@ de Supabase ni claves privadas.
 
 ## Quién tiene las credenciales
 
-| Credencial                                               | Responsable |
-| -------------------------------------------------------- | ----------- |
-| Cuenta Expo / EAS (keystore de Android generada por EAS) | Francisco   |
-| Proyecto Supabase                                        | Francisco   |
-| Proyecto Firebase (AI Logic)                             | Francisco   |
-| Google Cloud (OAuth)                                     | Francisco   |
-| Sentry                                                   | Francisco   |
+| Credencial                                               | Responsable                                |
+| -------------------------------------------------------- | ------------------------------------------ |
+| Cuenta Expo / EAS (keystore de Android generada por EAS) | [@Requiemrc](https://github.com/Requiemrc) |
+| Proyecto Supabase                                        | [@Requiemrc](https://github.com/Requiemrc) |
+| Proyecto Firebase (AI Logic)                             | [@Requiemrc](https://github.com/Requiemrc) |
+| Google Cloud (OAuth)                                     | [@Requiemrc](https://github.com/Requiemrc) |
+| Sentry                                                   | [@Requiemrc](https://github.com/Requiemrc) |
 
 ## Qué va por EAS Update y qué exige build nuevo
 
@@ -71,11 +71,3 @@ EAS Update **no está configurado** (requiere `expo-updates`). Si se activa:
 
 - Por aire (JS): lógica, validaciones, textos, estilos, pantallas.
 - Build nuevo: librerías nativas, permisos, iconos, splash, `app.json`, cambio de SDK.
-
-## Antes de entregar
-
-- [ ] APK `preview` instalado en 2 celulares distintos
-- [ ] Login con correo, registro y Google funcionan con una cuenta que no es de los desarrolladores
-- [ ] Sincronizar calendario y chat funcionan en el APK
-- [ ] Icono y splash propios se ven (en Expo Go no se ven)
-- [ ] `store/` completo y política de privacidad publicada (GitHub Pages)
