@@ -106,7 +106,7 @@ Detalle completo (variables, Google OAuth, responsables de credenciales, checkli
 | ------------------------------------ | ------------------------------------------- | ---------------------------------------------- |
 | ![Login](docs/screenshots/Login.png) | ![Horario](docs/screenshots/Cronograma.png) | ![Calendario](docs/screenshots/Calendario.png) |
 
-| Apuntes                                  | Chat con IA                           | Perfil                                 |
+| Apuntes                                  | Enfoque                               | Perfil                                 |
 | ---------------------------------------- | ------------------------------------- | -------------------------------------- |
 | ![Apuntes](docs/screenshots/Apuntes.png) | ![Chat](docs/screenshots/Enfoque.png) | ![Perfil](docs/screenshots/Perfil.png) |
 
